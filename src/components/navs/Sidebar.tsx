@@ -15,6 +15,7 @@ import HugeiconsIcon, { type IconSvgElement } from '@/components/icons/Hugeicons
 import { LayoutGridIcon, SearchIcon } from '@/components/icons/Icons';
 import { usePreviewMediaAllowed } from '@/hooks/usePreviewMediaAllowed';
 import { colorMode } from '@/hooks/useTheme';
+import { prefersReducedMotion } from '@/utils/motionPreference';
 import { NEW, UPDATED } from '@/constants/Badges';
 import { CATEGORIES, TOTAL_COMPONENTS } from '@/constants/Categories';
 import { componentMap } from '@/constants/Components';
@@ -52,8 +53,7 @@ const pathOf = (url: string) => {
 
 const METADATA_BY_PATH = new Map(Object.values(componentMetadata).map(meta => [pathOf(meta.docsUrl), meta]));
 
-const reducedMotion = () =>
-  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = prefersReducedMotion;
 
 export default function Sidebar() {
   const location = useLocation();
@@ -84,6 +84,7 @@ export default function Sidebar() {
   let previewEl: HTMLElement | undefined;
   const itemRefs = new Map<string, HTMLElement>();
   const previewPos = { x: 260, y: 100 };
+  let previewBounds: DOMRect | undefined;
   let showTimer: ReturnType<typeof setTimeout> | undefined;
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   let exitTimer: ReturnType<typeof setTimeout> | undefined;
@@ -173,7 +174,7 @@ export default function Sidebar() {
     if (isOutOfView) {
       container.scrollTo({
         top: container.scrollTop + (elementRect.top - containerRect.top) - SCROLL_OFFSET,
-        behavior: 'smooth'
+        behavior: reducedMotion() ? 'instant' : 'smooth'
       });
     }
   };
@@ -197,15 +198,18 @@ export default function Sidebar() {
       previewEl.style.transform = `translate(${x}px, ${y}px)`;
       return;
     }
-    animate(previewEl, { x, y }, { type: 'spring', stiffness: 400, damping: 36, mass: 0.75 });
+    animate(previewEl, { x }, { type: 'spring', stiffness: 420, damping: 38, mass: 0.72 });
+    animate(previewEl, { y }, { type: 'spring', stiffness: 360, damping: 34, mass: 0.78 });
   };
 
-  const updatePreviewPosition = (event: MouseEvent, instant = false) => {
+  const updatePreviewPosition = (event: MouseEvent | FocusEvent, instant = false) => {
     const target = event.currentTarget as HTMLElement;
-    const itemRect = target.getBoundingClientRect();
-    const sidebarRect = target.closest('nav')?.getBoundingClientRect();
-    const pointerX = event.clientX || itemRect.left + itemRect.width / 2;
-    const pointerY = event.clientY || itemRect.top + itemRect.height / 2;
+    if (event.type !== 'mousemove') previewBounds = target.closest('nav')?.getBoundingClientRect();
+    const sidebarRect = previewBounds;
+    const itemRect = event.type === 'focus' ? target.getBoundingClientRect() : null;
+    const pointer = event as MouseEvent;
+    const pointerX = itemRect ? itemRect.left + itemRect.width / 2 : pointer.clientX;
+    const pointerY = itemRect ? itemRect.top + itemRect.height / 2 : pointer.clientY;
     const sidebarLeft = sidebarRect?.left ?? 16;
     const sidebarWidth = sidebarRect?.width ?? 256;
     const sidebarRight = sidebarRect?.right ?? sidebarLeft + sidebarWidth;
@@ -218,7 +222,7 @@ export default function Sidebar() {
     movePreview(nextX, nextY, instant);
   };
 
-  const handlePreviewEnter = (categoryName: string, componentName: string, event: MouseEvent) => {
+  const handlePreviewEnter = (categoryName: string, componentName: string, event: MouseEvent | FocusEvent) => {
     if (!previewMediaAllowed() || categoryName === 'Get Started') return;
     const key = `/${slug(categoryName)}/${slug(componentName)}`;
     const metadata = METADATA_BY_PATH.get(key);
@@ -232,7 +236,7 @@ export default function Sidebar() {
   };
 
   const handlePreviewMove = (event: MouseEvent) => {
-    if (previewMediaAllowed() && preview()) updatePreviewPosition(event);
+    if (previewMediaAllowed() && !reducedMotion() && preview()) updatePreviewPosition(event);
   };
 
   const handlePreviewLeave = () => {
@@ -301,7 +305,7 @@ export default function Sidebar() {
 
   return (
     <>
-      <nav class="sidebar" aria-label="Docs navigation">
+      <nav class="sidebar" aria-label="Documentation">
         <a
           href="/get-started/index"
           class="sidebar-browse"
@@ -310,7 +314,7 @@ export default function Sidebar() {
           onClick={scrollToTop}
         >
           <LayoutGridIcon size={13} strokeWidth={2} class="sidebar-browse__icon" />
-          <span class="sidebar-browse__label sb-fade-swap">
+          <span class="sidebar-browse__label">
             {onIndexPage() ? 'Viewing all components' : 'Browse all components'}
           </span>
         </a>
@@ -375,7 +379,7 @@ export default function Sidebar() {
                                 onMouseEnter={event => handlePreviewEnter(cat.name, sub, event)}
                                 onMouseMove={handlePreviewMove}
                                 onMouseLeave={handlePreviewLeave}
-                                onFocus={event => handlePreviewEnter(cat.name, sub, event as unknown as MouseEvent)}
+                                onFocus={event => handlePreviewEnter(cat.name, sub, event)}
                                 onBlur={handlePreviewLeave}
                               >
                                 {sub}
@@ -394,6 +398,7 @@ export default function Sidebar() {
                             ref={el => itemRefs.set('/favorites', el)}
                             href="/favorites"
                             class={['sidebar-item', { 'active-sidebar-item': location.pathname === '/favorites' }]}
+                            aria-current={location.pathname === '/favorites' ? 'page' : undefined}
                             onClick={scrollToTop}
                           >
                             Favorites
@@ -442,7 +447,15 @@ export default function Sidebar() {
                 <div class="sidebar-hover-preview-frame">
                   <Show when={previewBase()} keyed>
                     {base => (
-                      <video autoplay loop muted playsinline preload="metadata" onError={onPreviewError}>
+                      <video
+                        autoplay
+                        loop
+                        muted
+                        playsinline
+                        preload="metadata"
+                        poster={`${base}.webp`}
+                        onError={onPreviewError}
+                      >
                         <source src={`${base}.webm`} type="video/webm" onError={onPreviewError} />
                         <source src={`${base}.mp4`} type="video/mp4" onError={onPreviewError} />
                       </video>

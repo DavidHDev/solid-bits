@@ -1,10 +1,11 @@
-import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onSettled, untrack } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import { ArrowRight01Icon, Menu01Icon } from '@hugeicons/core-free-icons';
 import HugeiconsIcon from '@/components/icons/HugeiconsIcon';
 import { logoWhite, markWhite } from '@/assets/logos';
 import BackgroundModeSwitch from './BackgroundModeSwitch';
-import { DEMO_NARROW_WIDTH, demoModesFor, demoView } from './demoModes';
+import { prefersReducedMotion } from '@/utils/motionPreference';
+import { DEMO_NARROW_WIDTH, demoModesFor, demoView, viewportIsNarrow } from './demoModes';
 import { usePreviewStage, type DemoMode } from './previewStage';
 
 const DESCRIPTION = 'Solid Bits brings motion and character to your interface, one copy-paste component at a time.';
@@ -23,13 +24,13 @@ export default function BackgroundContent(props: { headline?: string; pillText?:
 
   let rootEl: HTMLDivElement | undefined;
   const [localMode, setLocalMode] = createSignal<DemoMode>(rememberedMode);
-  const [narrow, setNarrow] = createSignal(false);
+  const [narrow, setNarrow] = createSignal(viewportIsNarrow());
   const target = () => (demo ? demo.mode() : localMode());
   const view = createMemo(() => demoView(target(), narrow()));
   const modes = createMemo(() => demoModesFor(narrow()));
-  const [shape, setShape] = createSignal<DemoMode>(demoView(rememberedMode, false));
-  const [clip, setClip] = createSignal<DemoMode>(demoView(rememberedMode, false));
-  const [shown, setShown] = createSignal<DemoMode | null>(demoView(rememberedMode, false));
+  const [shape, setShape] = createSignal<DemoMode>(untrack(view));
+  const [clip, setClip] = createSignal<DemoMode>(untrack(view));
+  const [shown, setShown] = createSignal<DemoMode | null>(untrack(view));
   const [hidden, setHidden] = createSignal(false);
   let current: DemoMode | null = null;
   let animate = false;
@@ -70,34 +71,37 @@ export default function BackgroundContent(props: { headline?: string; pillText?:
     };
   });
 
-  createEffect(view, next => {
-    if (current === null) {
+  createEffect(
+    () => [view(), prefersReducedMotion()] as const,
+    ([next, reduced]) => {
+      if (current === null) {
+        current = next;
+        setShape(next);
+        setClip(next);
+        setShown(next);
+        return;
+      }
+      if (next === current && !reduced) return;
       current = next;
+      timers.forEach(clearTimeout);
       setShape(next);
-      setClip(next);
-      setShown(next);
-      return;
-    }
-    if (next === current) return;
-    current = next;
-    timers.forEach(clearTimeout);
-    setShape(next);
-    if (!animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      setClip(next);
-      setShown(next);
-      setHidden(false);
-      return;
-    }
-    setHidden(true);
-    setShown(null);
-    timers = [
-      setTimeout(() => setClip(next), FADE_MS),
-      setTimeout(() => {
+      if (!animate || reduced) {
+        setClip(next);
         setShown(next);
         setHidden(false);
-      }, MORPH_MS)
-    ];
-  });
+        return;
+      }
+      setHidden(true);
+      setShown(null);
+      timers = [
+        setTimeout(() => setClip(next), FADE_MS),
+        setTimeout(() => {
+          setShown(next);
+          setHidden(false);
+        }, MORPH_MS)
+      ];
+    }
+  );
 
   const select = (next: DemoMode) => {
     if (demo) {

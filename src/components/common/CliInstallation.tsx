@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
-import { CheckIcon, ChevronDownIcon } from '@/components/icons/Icons';
+import { ArrowDown01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+import HugeiconsIcon from '@/components/icons/HugeiconsIcon';
 import { jsrepoAddSnippet, shadcnAddSnippet } from '@/constants/cli';
 import { useInstallation, type CliTool, type PackageManager } from '@/hooks/useInstallation';
 import { useDocsRoute } from '@/hooks/useDocsRoute';
@@ -7,11 +8,36 @@ import { generateDependencyCommands } from '@/utils/dependencies';
 import CodeCopyButton from './CodeCopyButton';
 import CodeSection from './CodeSection';
 import DocsMenu from './DocsMenu';
+import DocsMenuGroup from './DocsMenuGroup';
 import DocsMenuItem from './DocsMenuItem';
 import DocsTooltip from './DocsTooltip';
 
 const PKG_MANAGERS: PackageManager[] = ['pnpm', 'npm', 'yarn', 'bun'];
 const CLI_TOOLS: CliTool[] = ['shadcn', 'jsrepo'];
+
+function InstallOptionGroup<T extends string>(props: {
+  label: string;
+  options: T[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <DocsMenuGroup label={props.label}>
+      <For each={props.options}>
+        {option => (
+          <DocsMenuItem checked={props.value === option} onSelect={() => props.onChange(option)}>
+            {option}
+            <Show when={props.value === option}>
+              <span data-part="item-indicator">
+                <HugeiconsIcon icon={Tick02Icon} size={15} strokeWidth={1.8} />
+              </span>
+            </Show>
+          </DocsMenuItem>
+        )}
+      </For>
+    </DocsMenuGroup>
+  );
+}
 
 export default function CliInstallation(props: { deps?: string | string[]; slug?: string }) {
   const route = useDocsRoute();
@@ -154,12 +180,17 @@ export default function CliInstallation(props: { deps?: string | string[]; slug?
             </div>
 
             <DocsMenu
-              placement="bottom-start"
+              placement="bottom-end"
               gutter={8}
-              fluid={false}
-              contentClass="install-options-menu"
+              minWidth="180px"
+              zIndex={1600}
+              contentClass="docs-choice-menu"
               trigger={
-                <button type="button" class="install-options-trigger" aria-label="Choose installation options">
+                <button
+                  type="button"
+                  class="docs-choice-trigger install-options-trigger"
+                  aria-label="Choose installation options"
+                >
                   <span>{packageManager()}</span>
                   <Show when={mode() === 'cli'}>
                     <span class="install-options-dot" aria-hidden="true">
@@ -167,34 +198,18 @@ export default function CliInstallation(props: { deps?: string | string[]; slug?
                     </span>
                     <span>{cliTool()}</span>
                   </Show>
-                  <ChevronDownIcon size={16} />
+                  <HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={1.8} />
                 </button>
               }
             >
-              <div class="install-options-label">Package manager</div>
-              <For each={PKG_MANAGERS}>
-                {manager => (
-                  <DocsMenuItem itemClass="install-options-item" onSelect={() => setPackageManager(manager)}>
-                    <span>{manager}</span>
-                    <Show when={packageManager() === manager}>
-                      <CheckIcon size={16} />
-                    </Show>
-                  </DocsMenuItem>
-                )}
-              </For>
+              <InstallOptionGroup
+                label="Package manager"
+                options={PKG_MANAGERS}
+                value={packageManager()}
+                onChange={setPackageManager}
+              />
               <Show when={mode() === 'cli'}>
-                <div class="install-options-separator" role="separator" />
-                <div class="install-options-label">Registry</div>
-                <For each={CLI_TOOLS}>
-                  {tool => (
-                    <DocsMenuItem itemClass="install-options-item" onSelect={() => setCliTool(tool)}>
-                      <span>{tool}</span>
-                      <Show when={cliTool() === tool}>
-                        <CheckIcon size={16} />
-                      </Show>
-                    </DocsMenuItem>
-                  )}
-                </For>
+                <InstallOptionGroup label="Registry" options={CLI_TOOLS} value={cliTool()} onChange={setCliTool} />
               </Show>
             </DocsMenu>
 

@@ -1,6 +1,8 @@
-import { onSettled } from 'solid-js';
+import { createEffect } from 'solid-js';
+import { prefersReducedMotion } from '@/utils/motionPreference';
 
 const CELL = 2;
+const MAX_NOISE_COLUMNS = 144;
 const FPS = 30;
 const BAYER = (() => {
   const m = [0];
@@ -25,9 +27,17 @@ const INK = {
   light: { base: [44, 93, 153], tip: [118, 179, 225] }
 };
 
+const latticePhases = new Float64Array(32 * 32);
+const latticeValues = new Float64Array(32 * 32);
 const hash2 = (x: number, y: number) => {
-  const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-  return v - Math.floor(v);
+  const index = (x & 31) + (y & 31) * 32;
+  const phase = x * 127.1 + y * 311.7;
+  if (phase !== latticePhases[index]) {
+    const v = Math.sin(phase) * 43758.5453;
+    latticePhases[index] = phase;
+    latticeValues[index] = v - Math.floor(v);
+  }
+  return latticeValues[index];
 };
 const noise2 = (x: number, y: number) => {
   const ix = Math.floor(x);
@@ -50,113 +60,113 @@ const readTheme = (): 'dark' | 'light' => (document.documentElement.dataset.them
 export default function ProCardDither(props: { class?: string }) {
   let canvasEl: HTMLCanvasElement | undefined;
 
-  onSettled(() => {
-    const canvas = canvasEl;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
+  createEffect(
+    () => prefersReducedMotion(),
+    reduced => {
+      const canvas = canvasEl;
+      const ctx = canvas?.getContext('2d');
+      if (!canvas || !ctx) return;
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let theme = readTheme();
-    let cols = 0;
-    let rows = 0;
-    let image: ImageData | null = null;
-    let visible = true;
-    let raf = 0;
-    let last = 0;
-    let time = 0;
+      let cols = 0;
+      let rows = 0;
+      let image: ImageData | null = null;
+      let visible = false;
+      let raf = 0;
+      let last = 0;
+      let time = 0;
 
-    const resize = () => {
-      const box = canvas.getBoundingClientRect();
-      cols = Math.max(1, Math.ceil(box.width / CELL));
-      rows = Math.max(1, Math.ceil(box.height / CELL));
-      canvas.width = cols;
-      canvas.height = rows;
-      image = ctx.createImageData(cols, rows);
-    };
-
-    const draw = () => {
-      if (!image) return;
-      const data = image.data;
-      const { base, tip } = INK[theme];
-      const t = time * 0.4;
-      const aspect = cols / rows;
-      for (let y = 0; y < rows; y++) {
-        const rise = 1 - y / rows;
-        for (let x = 0; x < cols; x++) {
-          const u = x / cols;
-          const nx = u * aspect;
-          const side = Math.abs(u - 0.5) * 2;
-          const profile = 0.12 + 0.62 * Math.pow(side, 2.4);
+      const draw = () => {
+        if (!image) return;
+        const data = image.data;
+        const { base, tip } = INK[readTheme()];
+        const t = time * 0.4;
+        const aspect = cols / rows;
+        const step = Math.ceil(cols / MAX_NOISE_COLUMNS);
+        const center = (step - 1) / 2;
+        data.fill(0);
+        for (let y = 0; y < rows; y += step) {
+          const rise = 1 - (y + center) / rows;
           const sy = rise * 1.6 - t * 1.05;
-          const qx = fbm(nx * 1.3 + t * 0.15, sy);
-          const qy = fbm(nx * 1.3 + 5.2, sy + 1.3);
-          const turb = fbm(nx * 2.4 + qx * 3.2 - t * 0.25, rise * 2.6 + qy * 3.2 - t * 1.7);
-          const heat = profile + 0.12 - rise + (turb - 0.5) * 1.25 * (0.55 + rise);
-          const k = Math.min(1, Math.max(0, heat / 0.42));
-          const body = k * k * (3 - 2 * k);
-          const grain = fbm(nx * 7.5 + qx * 2.5, rise * 7 - t * 2.6);
-          const value = body * (0.32 + 0.55 * grain);
-          const on = value > BAYER[(y & 7) * 8 + (x & 7)];
-          const i = (y * cols + x) * 4;
-          const mix = 1 - body;
-          data[i] = base[0] + (tip[0] - base[0]) * mix;
-          data[i + 1] = base[1] + (tip[1] - base[1]) * mix;
-          data[i + 2] = base[2] + (tip[2] - base[2]) * mix;
-          data[i + 3] = on ? 255 : 0;
+          for (let x = 0; x < cols; x += step) {
+            const u = (x + center) / cols;
+            const nx = u * aspect;
+            const side = Math.abs(u - 0.5) * 2;
+            const profile = 0.12 + 0.62 * Math.pow(side, 2.4);
+            const qx = fbm(nx * 1.3 + t * 0.15, sy);
+            const qy = fbm(nx * 1.3 + 5.2, sy + 1.3);
+            const turb = fbm(nx * 2.4 + qx * 3.2 - t * 0.25, rise * 2.6 + qy * 3.2 - t * 1.7);
+            const heat = profile + 0.12 - rise + (turb - 0.5) * 1.25 * (0.55 + rise);
+            if (heat <= 0) continue;
+            const k = Math.min(1, heat / 0.42);
+            const body = k * k * (3 - 2 * k);
+            const grain = fbm(nx * 7.5 + qx * 2.5, rise * 7 - t * 2.6);
+            const value = body * (0.32 + 0.55 * grain);
+            const mix = 1 - body;
+            for (let py = y; py < Math.min(y + step, rows); py++) {
+              for (let px = x; px < Math.min(x + step, cols); px++) {
+                if (value <= BAYER[(py & 7) * 8 + (px & 7)]) continue;
+                const i = (py * cols + px) * 4;
+                data[i] = base[0] + (tip[0] - base[0]) * mix;
+                data[i + 1] = base[1] + (tip[1] - base[1]) * mix;
+                data[i + 2] = base[2] + (tip[2] - base[2]) * mix;
+                data[i + 3] = 255;
+              }
+            }
+          }
         }
-      }
-      ctx.putImageData(image, 0, 0);
-    };
+        ctx.putImageData(image, 0, 0);
+      };
 
-    const tick = (now: number) => {
-      raf = 0;
-      if (!visible || document.hidden) return;
-      if (now - last >= 1000 / FPS) {
-        time += Math.min(now - last, 100) / 1000;
-        last = now;
+      const tick = (now: number) => {
+        raf = 0;
+        if (!visible || document.hidden || reduced) return;
+        if (now - last >= 1000 / FPS) {
+          time += Math.min(now - last, 100) / 1000;
+          last = now;
+          draw();
+        }
+        raf = requestAnimationFrame(tick);
+      };
+
+      const wake = () => {
+        if (!visible || document.hidden || !image) return;
         draw();
-      }
-      raf = requestAnimationFrame(tick);
-    };
+        if (reduced || raf) return;
+        last = performance.now();
+        raf = requestAnimationFrame(tick);
+      };
 
-    const wake = () => {
-      if (reduced || raf || !visible || document.hidden) return;
-      last = performance.now();
-      raf = requestAnimationFrame(tick);
-    };
+      const sizeObserver = new ResizeObserver(([{ contentRect }]) => {
+        const width = Math.ceil(contentRect.width / CELL);
+        const height = Math.ceil(contentRect.height / CELL);
+        if (!width || !height || (cols === width && rows === height)) return;
+        cols = canvas.width = width;
+        rows = canvas.height = height;
+        image = ctx.createImageData(cols, rows);
+        wake();
+      });
+      sizeObserver.observe(canvas);
 
-    resize();
-    draw();
+      const viewObserver = new IntersectionObserver(([entry]) => {
+        visible = entry.isIntersecting;
+        wake();
+      });
+      viewObserver.observe(canvas);
 
-    const sizeObserver = new ResizeObserver(() => {
-      resize();
-      draw();
-    });
-    sizeObserver.observe(canvas);
+      const themeObserver = new MutationObserver(wake);
+      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-    const viewObserver = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      wake();
-    });
-    viewObserver.observe(canvas);
+      document.addEventListener('visibilitychange', wake);
 
-    const themeObserver = new MutationObserver(() => {
-      theme = readTheme();
-      draw();
-    });
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-
-    document.addEventListener('visibilitychange', wake);
-    wake();
-
-    return () => {
-      cancelAnimationFrame(raf);
-      sizeObserver.disconnect();
-      viewObserver.disconnect();
-      themeObserver.disconnect();
-      document.removeEventListener('visibilitychange', wake);
-    };
-  });
+      return () => {
+        cancelAnimationFrame(raf);
+        sizeObserver.disconnect();
+        viewObserver.disconnect();
+        themeObserver.disconnect();
+        document.removeEventListener('visibilitychange', wake);
+      };
+    }
+  );
 
   return <canvas ref={el => (canvasEl = el)} class={props.class} aria-hidden="true" />;
 }

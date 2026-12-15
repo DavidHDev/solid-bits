@@ -1,35 +1,63 @@
 import { createSignal, onSettled } from 'solid-js';
-import { GITHUB_STARS_ENABLED } from '@/constants/cli';
-import { getStarsCount } from '@/utils/utils';
+import { GITHUB_REPO, GITHUB_STARS_ENABLED } from '@/constants/cli';
 
+const REPO_API = `https://api.github.com/repos/${GITHUB_REPO}`;
 const CACHE_KEY = 'github_stars_cache';
 const CACHE_DURATION = 24 * 60 * 60 * 1000;
+const DEFAULT_STARS = 0;
+
+const toCount = (value: unknown): number | null => {
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : null;
+  if (typeof value !== 'string') return null;
+  const match = value.trim().match(/^([\d.]+)\s*([km])?$/i);
+  if (!match) return null;
+  const scale = ({ k: 1e3, m: 1e6 } as Record<string, number>)[match[2]?.toLowerCase() ?? ''] || 1;
+  return Math.round(Number(match[1]) * scale) || null;
+};
+
+const readCache = () => {
+  try {
+    const { count, timestamp } = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null') || {};
+    const stars = toCount(count);
+    return stars ? { stars, fresh: Date.now() - timestamp < CACHE_DURATION } : null;
+  } catch {
+    return null;
+  }
+};
+
+let request: Promise<number | null> | null = null;
+
+const fetchStars = () => {
+  request ??= fetch(REPO_API)
+    .then(response => response.json())
+    .then(data => {
+      const stars = toCount(data.stargazers_count);
+      if (!stars) return null;
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ count: stars, timestamp: Date.now() }));
+      } catch {
+        return stars;
+      }
+      return stars;
+    })
+    .catch(() => null);
+  return request;
+};
+
+export const formatStars = (stars: number) => {
+  if (stars < 1000) return String(stars);
+  return `${(Math.ceil(stars / 100) / 10).toFixed(1).replace(/\.0$/, '')}K`;
+};
 
 export function useStars() {
-  const [stars, setStars] = createSignal(0);
+  const [stars, setStars] = createSignal(GITHUB_STARS_ENABLED ? (readCache()?.stars ?? DEFAULT_STARS) : DEFAULT_STARS);
 
   onSettled(() => {
-    if (!GITHUB_STARS_ENABLED) return;
+    if (!GITHUB_STARS_ENABLED || readCache()?.fresh) return;
     let active = true;
-    const run = async () => {
-      try {
-        const cachedData = localStorage.getItem(CACHE_KEY);
-        if (cachedData) {
-          const { count, timestamp } = JSON.parse(cachedData);
-          if (Date.now() - timestamp < CACHE_DURATION) {
-            if (active) setStars(count);
-            return;
-          }
-        }
-        const count = await getStarsCount();
-        localStorage.setItem(CACHE_KEY, JSON.stringify({ count, timestamp: Date.now() }));
-        if (active) setStars(count);
-      } catch {
-        const cachedData = localStorage.getItem(CACHE_KEY);
-        if (cachedData && active) setStars(JSON.parse(cachedData).count);
-      }
-    };
-    run();
+    fetchStars().then(count => {
+      if (active && count) setStars(count);
+    });
     return () => {
       active = false;
     };

@@ -5,6 +5,7 @@ export default function DocsMenuItem(props: {
   itemClass?: string;
   disabled?: boolean;
   keepOpen?: boolean;
+  checked?: boolean;
   onSelect?: () => void;
   children: JSX.Element;
 }) {
@@ -17,7 +18,9 @@ export default function DocsMenuItem(props: {
   return (
     <div
       class={props.itemClass ?? 'docs-menu-item'}
-      role="menuitem"
+      role={props.checked === undefined ? 'menuitem' : 'menuitemradio'}
+      aria-checked={props.checked === undefined ? undefined : props.checked ? 'true' : 'false'}
+      data-state={props.checked === undefined ? undefined : props.checked ? 'checked' : 'unchecked'}
       data-part="item"
       data-disabled={props.disabled ? '' : undefined}
       tabindex="-1"

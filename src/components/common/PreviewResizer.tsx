@@ -116,7 +116,7 @@ export default function PreviewResizer(props: {
             data-dragging={dragging() ? '' : undefined}
             style={{
               top: `${frame().top + HANDLE_INSET}px`,
-              left: `${frame().left + current()}px`,
+              '--handle-left': `${frame().left + current()}px`,
               height: `${Math.max(0, frame().height - HANDLE_INSET * 2)}px`
             }}
             onPointerDown={onPointerDown}

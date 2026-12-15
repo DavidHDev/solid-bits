@@ -1,5 +1,6 @@
 import { Show, createSignal, onSettled } from 'solid-js';
-import { CheckIcon, CopyIcon } from '@/components/icons/Icons';
+import { Copy01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+import HugeiconsIcon from '@/components/icons/HugeiconsIcon';
 
 const COPY_RESET_MS = 2000;
 
@@ -30,9 +31,7 @@ export default function CodeCopyButton(props: { codeString?: string | null }) {
         aria-label={copied() ? 'Code copied to clipboard' : 'Copy code to clipboard'}
         onClick={handleCopy}
       >
-        <Show when={copied()} fallback={<CopyIcon size={16} />}>
-          <CheckIcon size={16} />
-        </Show>
+        <HugeiconsIcon icon={copied() ? Tick02Icon : Copy01Icon} size={15} strokeWidth={1.7} />
       </button>
     </Show>
   );

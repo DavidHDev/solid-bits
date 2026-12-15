@@ -1,4 +1,5 @@
 import { createSignal, onSettled } from 'solid-js';
+import { prefersReducedMotion } from '@/utils/motionPreference';
 
 const DESKTOP_POINTER_QUERY = '(min-width: 968px) and (hover: hover) and (pointer: fine)';
 
@@ -7,30 +8,27 @@ type NetworkInformation = EventTarget & { saveData?: boolean; effectiveType?: st
 const getConnection = () =>
   (navigator as Navigator & { connection?: NetworkInformation }).connection as NetworkInformation | undefined;
 
-const getPreference = () => {
+const getPreference = (requirePointer: boolean) => {
   if (typeof window === 'undefined') return false;
   const precisePointer = window.matchMedia(DESKTOP_POINTER_QUERY).matches;
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const connection = getConnection();
   const constrained = Boolean(connection?.saveData) || ['slow-2g', '2g'].includes(connection?.effectiveType ?? '');
-  return precisePointer && !reducedMotion && !constrained;
+  return (!requirePointer || precisePointer) && !constrained;
 };
 
-export function usePreviewMediaAllowed() {
-  const [allowed, setAllowed] = createSignal(getPreference());
+export function usePreviewMediaAllowed(options: { requirePointer?: boolean } = {}) {
+  const requirePointer = options.requirePointer ?? true;
+  const [allowed, setAllowed] = createSignal(getPreference(requirePointer));
   onSettled(() => {
     const pointerQuery = window.matchMedia(DESKTOP_POINTER_QUERY);
-    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => setAllowed(getPreference());
+    const update = () => setAllowed(getPreference(requirePointer));
     pointerQuery.addEventListener('change', update);
-    motionQuery.addEventListener('change', update);
     getConnection()?.addEventListener?.('change', update);
     update();
     return () => {
       pointerQuery.removeEventListener('change', update);
-      motionQuery.removeEventListener('change', update);
       getConnection()?.removeEventListener?.('change', update);
     };
   });
-  return allowed;
+  return () => allowed() && !prefersReducedMotion();
 }

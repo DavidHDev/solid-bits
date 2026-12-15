@@ -10,8 +10,9 @@ import { useDocsRoute } from '@/hooks/useDocsRoute';
 import { getComponentOverviewByPath, toSlug } from '@/utils/catalog';
 import { findComponentBySlug } from '@/utils/routeMatch';
 import { decodeLabel } from '@/utils/utils';
-import IndexPage from './IndexPage';
 import NotFoundPage from './NotFoundPage';
+
+const IndexPage = lazy(() => import('./IndexPage'));
 
 const DOCS_CATEGORIES = new Set(CATEGORIES.map(category => toSlug(category.name)));
 

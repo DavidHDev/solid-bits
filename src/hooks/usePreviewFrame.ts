@@ -28,17 +28,21 @@ const readFrame = (panel: HTMLElement) => {
       top: demoRect.top - panelRect.top - panel.clientTop,
       left: demoRect.left - panelRect.left - panel.clientLeft,
       height: demoRect.height,
-      fullWidth: Math.max(MIN_PREVIEW_WIDTH, Math.floor(contentRight - demoRect.left))
+      fullWidth: Math.floor(contentRight - demoRect.left)
     }
   };
 };
 
-export function usePreviewFrame(panel: Accessor<HTMLElement | null>, enabled: Accessor<boolean>) {
+export function usePreviewFrame(
+  panel: Accessor<HTMLElement | null>,
+  enabled: Accessor<boolean>,
+  reduced: Accessor<boolean> = () => false
+) {
   const [measured, setMeasured] = createSignal<PreviewFrame | null>(null);
   let current: PreviewFrame | null = null;
 
   createEffect(
-    () => [panel(), enabled()] as const,
+    () => [panel(), enabled(), reduced()] as const,
     ([el, isEnabled]) => {
       if (!isEnabled || !el) return;
       let observed: HTMLElement | null = null;

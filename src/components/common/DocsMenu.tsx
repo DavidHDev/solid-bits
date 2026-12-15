@@ -11,6 +11,7 @@ export default function DocsMenu(props: {
   placement?: 'bottom-end' | 'bottom-start';
   gutter?: number;
   offset?: number;
+  shift?: number;
   minWidth?: string;
   zIndex?: number;
   contentClass?: string;
@@ -197,8 +198,9 @@ export default function DocsMenu(props: {
     if (props.minWidth) style['min-width'] = props.minWidth;
     if (!r) return style;
     style.top = `${r.bottom + (props.gutter ?? 8) + (props.offset ?? 0)}px`;
-    if (placement() === 'bottom-end') style.right = `${Math.max(0, window.innerWidth - r.right)}px`;
-    else style.left = `${r.left}px`;
+    const shift = props.shift ?? 0;
+    if (placement() === 'bottom-end') style.right = `${Math.max(0, window.innerWidth - r.right + shift)}px`;
+    else style.left = `${r.left + shift}px`;
     return style;
   };
 

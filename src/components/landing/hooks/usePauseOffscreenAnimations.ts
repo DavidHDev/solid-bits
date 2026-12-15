@@ -1,7 +1,7 @@
 import { createEffect } from 'solid-js';
 
 export function usePauseOffscreenAnimations(
-  enabled: () => boolean,
+  enabled: () => boolean = () => true,
   selector = '.landing-wrapper section, .landing-wrapper footer'
 ) {
   createEffect(enabled, on => {

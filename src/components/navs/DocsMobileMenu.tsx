@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
+import { For, Show, createMemo, createSignal } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import { useLocation } from '@solidjs/router';
 import { LayoutGridIcon, SearchIcon } from '@/components/icons/Icons';
@@ -11,14 +11,19 @@ const PRO_LINKS = PRO_SECTIONS.map(section => ({
   slug: section.slug,
   icon: section.icon,
   label: section.sidebarLabel || section.label,
+  search: `${section.sidebarLabel || ''} ${section.label}`.toLowerCase(),
   free: PRO_FREE_COUNTS[section.countKey] || 0,
-  link: proLinkProps(section.proPath, 'sidebar-mobile')
+  link: proLinkProps(section.proPath, 'mobile-menu', { extra: { section: section.slug } })
 }));
 
 const slugify = (value: string) => value.replace(/\s+/g, '-').toLowerCase();
 const pathFor = (category: string, sub: string) => `/${slugify(category)}/${slugify(sub)}`;
 
-export default function DocsMobileMenu(props: { onClose: () => void }) {
+export default function DocsMobileMenu(props: {
+  onClose: () => void;
+  onKeyDown?: (event: KeyboardEvent) => void;
+  menuRef?: (el: HTMLDivElement) => void;
+}) {
   const location = useLocation();
   const [filter, setFilter] = createSignal('');
   const query = () => filter().trim().toLowerCase();
@@ -34,20 +39,20 @@ export default function DocsMobileMenu(props: { onClose: () => void }) {
           : category.subcategories
     }))
   );
+  const proLinks = createMemo(() => (query() ? PRO_LINKS.filter(link => link.search.includes(query())) : PRO_LINKS));
   const showFavorites = () => !query() || 'favorites saved'.includes(query());
-  const hasResults = () => showFavorites() || categories().some(category => category.subcategories.length > 0);
-
-  onSettled(() => {
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = '';
-    };
-  });
+  const hasResults = () =>
+    showFavorites() || proLinks().length > 0 || categories().some(category => category.subcategories.length > 0);
 
   return (
     <Portal>
       <div class="ln-navbar-mobile-backdrop" onClick={() => props.onClose()} />
-      <div class="ln-navbar-mobile-menu ln-navbar-mobile-menu-docs">
+      <div
+        ref={el => props.menuRef?.(el)}
+        class="ln-navbar-mobile-menu ln-navbar-mobile-menu-docs"
+        id="mobile-navigation"
+        onKeyDown={event => props.onKeyDown?.(event)}
+      >
         <div class="ln-navbar-mobile-scroll">
           <a
             class="sidebar-browse sidebar-browse--menu"
@@ -61,66 +66,67 @@ export default function DocsMobileMenu(props: { onClose: () => void }) {
               {onIndexPage() ? 'Viewing all components' : 'Browse all components'}
             </span>
           </a>
+
           <label class="ln-navbar-mobile-filter">
             <SearchIcon size={14} />
             <input
               value={filter()}
-              onInput={e => setFilter(e.currentTarget.value)}
+              onInput={event => setFilter(event.currentTarget.value)}
               placeholder={`Filter ${TOTAL_COMPONENTS} components...`}
               aria-label="Filter navigation"
             />
           </label>
+
           <For each={categories()}>
             {cat => (
-              <>
-                <div class="ln-navbar-mobile-section">
-                  <Show when={cat.subcategories.length > 0 || (cat.index === 0 && showFavorites())}>
-                    <span class="ln-navbar-mobile-label">{cat.name}</span>
-                    <div class="ln-navbar-mobile-group">
-                      <For each={cat.subcategories}>
-                        {sub => (
-                          <a
-                            class={[
-                              'ln-navbar-mobile-link',
-                              { 'ln-navbar-mobile-link-active': location.pathname === pathFor(cat.name, sub) }
-                            ]}
-                            href={pathFor(cat.name, sub)}
-                            onClick={() => props.onClose()}
-                          >
-                            {sub}
-                          </a>
-                        )}
-                      </For>
-                      <Show when={cat.index === 0 && showFavorites()}>
+              <div class="ln-navbar-mobile-section">
+                <Show when={cat.subcategories.length > 0 || (cat.index === 0 && showFavorites())}>
+                  <span class="ln-navbar-mobile-label">{cat.name}</span>
+                  <div class="ln-navbar-mobile-group">
+                    <For each={cat.subcategories}>
+                      {sub => (
                         <a
                           class={[
                             'ln-navbar-mobile-link',
-                            { 'ln-navbar-mobile-link-active': location.pathname === '/favorites' }
+                            { 'ln-navbar-mobile-link-active': location.pathname === pathFor(cat.name, sub) }
                           ]}
-                          href="/favorites"
+                          href={pathFor(cat.name, sub)}
                           onClick={() => props.onClose()}
                         >
-                          Favorites
+                          {sub}
                         </a>
-                      </Show>
-                    </div>
-                  </Show>
-                </div>
-                <Show when={cat.index === 0 && !query()}>
-                  <div class="ln-navbar-mobile-section">
-                    <span class="ln-navbar-mobile-label">React Bits Pro</span>
+                      )}
+                    </For>
+                    <Show when={cat.index === 0 && showFavorites()}>
+                      <a
+                        class={[
+                          'ln-navbar-mobile-link',
+                          { 'ln-navbar-mobile-link-active': location.pathname === '/favorites' }
+                        ]}
+                        href="/favorites"
+                        onClick={() => props.onClose()}
+                      >
+                        Favorites
+                      </a>
+                    </Show>
+                  </div>
+                </Show>
+
+                <Show when={cat.index === 0 && proLinks().length > 0}>
+                  <div class="ln-navbar-mobile-subsection">
+                    <span class="ln-navbar-mobile-label ln-navbar-mobile-label-pro">React Bits Pro</span>
                     <div class="ln-navbar-mobile-group">
-                      <For each={PRO_LINKS}>
+                      <For each={proLinks()}>
                         {section => (
                           <a
                             class="ln-navbar-mobile-link ln-navbar-mobile-pro-link"
                             {...section.link}
                             onClick={() => props.onClose()}
                           >
-                            <ProIcon name={section.icon} size={14} class="ln-navbar-mobile-pro-icon" />
+                            <ProIcon name={section.icon} size={14} />
                             <span>{section.label}</span>
                             <Show when={section.free}>
-                              <span class="ln-navbar-mobile-pro-tag">{section.free} free</span>
+                              <span class="ln-navbar-mobile-free-tag">{section.free} Free</span>
                             </Show>
                           </a>
                         )}
@@ -128,9 +134,10 @@ export default function DocsMobileMenu(props: { onClose: () => void }) {
                     </div>
                   </div>
                 </Show>
-              </>
+              </div>
             )}
           </For>
+
           <Show when={!hasResults()}>
             <p class="ln-navbar-mobile-empty">No matching pages</p>
           </Show>

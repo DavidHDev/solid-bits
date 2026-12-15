@@ -2,7 +2,9 @@ import { ArrowRight02Icon } from '@hugeicons/core-free-icons';
 import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
 import HugeiconsIcon from '@/components/icons/HugeiconsIcon';
 import { CATEGORIES } from '@/constants/Categories';
+import { prefersReducedMotion } from '@/utils/motionPreference';
 import { categoryIndexPath, getComponentCatalog } from '@/utils/catalog';
+import { useInView } from '../hooks/useInView';
 
 const MICRO_COUNT = CATEGORIES.find(category => category.name === 'Micro')?.subcategories.length ?? 0;
 const FEATURED = ['Holo Mosaic', 'Gradient Waves', 'Molten Metal', 'Web Threads'];
@@ -18,10 +20,8 @@ const ITEMS = [
 
 const INTERVAL = 3200;
 
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
 export default function HeroChip() {
+  const [ref, visible] = useInView('0px');
   const [index, setIndex] = createSignal(0);
   const [previous, setPrevious] = createSignal(-1);
   const [held, setHeld] = createSignal(false);
@@ -35,15 +35,18 @@ export default function HeroChip() {
     setWidths(ITEMS.map((_, i) => (labelEls[i] ? Math.ceil(labelEls[i].scrollWidth) : 0)));
   };
 
-  createEffect(held, isHeld => {
-    if (isHeld || prefersReducedMotion() || ITEMS.length < 2) return;
-    const timer = window.setInterval(() => {
-      setPrevious(current);
-      current = (current + 1) % ITEMS.length;
-      setIndex(current);
-    }, INTERVAL);
-    return () => window.clearInterval(timer);
-  });
+  createEffect(
+    () => ({ visible: visible(), held: held(), reduced: prefersReducedMotion() }),
+    state => {
+      if (!state.visible || state.held || state.reduced || ITEMS.length < 2) return;
+      const timer = window.setInterval(() => {
+        setPrevious(current);
+        current = (current + 1) % ITEMS.length;
+        setIndex(current);
+      }, INTERVAL);
+      return () => window.clearInterval(timer);
+    }
+  );
 
   onSettled(() => {
     let active = true;
@@ -60,6 +63,7 @@ export default function HeroChip() {
     <Show when={item()}>
       {entry => (
         <a
+          ref={ref}
           href={entry().to}
           class="lh-chip"
           onMouseEnter={() => setHeld(true)}

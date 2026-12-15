@@ -5,6 +5,7 @@
 @import './variables.css';
 @import './misc.css';
 @import './landing.css';
+@import './sidebar.css';
 @import './docs.css';
 @import './pro.css';
 @import './preview.css' layer(components);
@@ -32,20 +33,24 @@
 }
 
 html {
-  scroll-behavior: smooth;
   min-height: 100%;
   background: var(--bg-body);
+  scroll-behavior: smooth;
+}
+
+html[data-sb-motion='reduced'] {
+  scroll-behavior: auto !important;
 }
 
 ::selection {
-  background: rgba(10, 160, 239, 0.32);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  color: var(--text-primary);
   text-shadow: none;
 }
 
-:root[data-theme='light'] ::selection {
-  background: rgba(9, 119, 174, 0.2);
-  color: #15171a;
+:where(:focus-visible):not(:where(.demo-container *)) {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
 }
 
 @layer base {
@@ -71,16 +76,12 @@ body {
 }
 
 .app-container {
+  --nav-max-width: none;
+  --docs-inline-gutter: var(--docs-rail-gutter);
   background: var(--bg-body);
   min-height: 100vh;
   display: flex;
-  padding: 0 2em;
-}
-
-@media only screen and (max-width: 967px) {
-  .app-container {
-    padding: 0 1em;
-  }
+  padding-inline: var(--docs-inline-gutter);
 }
 
 .back-to-top {
@@ -119,4 +120,10 @@ body {
 
 :root[data-theme='light'] .back-to-top:hover {
   background: #f6f7f9 !important;
+}
+
+@media only screen and (max-width: 1000px) {
+  .back-to-top {
+    bottom: calc(84px + env(safe-area-inset-bottom)) !important;
+  }
 }

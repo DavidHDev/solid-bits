@@ -40,9 +40,23 @@ export interface ProSection {
 
 export const PRO_ASSET_BASE: string = proSummary.assets.baseUrl;
 export const PRO_COUNTS = proSummary.counts;
+export const PRO_LIBRARY_SUMMARY = `${PRO_COUNTS.total.toLocaleString('en-US')} components, marketing blocks, app UI patterns, full templates and agent skills`;
 export const PRO_FREE_COUNTS = proSummary.plans.free as Partial<Record<ProCountKey, number>>;
 export const PRO_SHOWCASE_ITEMS = proSummary.showcase as Record<string, ProShowcaseItem[]>;
 export const PRO_CATEGORIES = proSummary.categories as Record<string, ProCategory>;
+
+export const PRO_PROMO = {
+  code: 'JOY40',
+  label: '40% off',
+  dates: 'until 31 Dec',
+  start: new Date('2026-12-01T00:00:00+14:00'),
+  end: new Date('2027-01-01T00:00:00-12:00')
+};
+
+export const isProPromoActive = () => {
+  const now = Date.now();
+  return now >= PRO_PROMO.start.getTime() && now < PRO_PROMO.end.getTime();
+};
 
 export const PRO_SECTIONS: ProSection[] = [
   {
@@ -51,7 +65,7 @@ export const PRO_SECTIONS: ProSection[] = [
     icon: 'component',
     countKey: 'components',
     countLabel: 'animated components',
-    tagline: 'Shaders, 3D, cursor effects and text, in Tailwind or plain CSS.',
+    tagline: 'Text effects, galleries, shaders and 3D in Tailwind or plain CSS.',
     proPath: '/docs/components'
   },
   {
@@ -60,7 +74,7 @@ export const PRO_SECTIONS: ProSection[] = [
     icon: 'blocks',
     countKey: 'blocks',
     countLabel: 'page sections',
-    tagline: 'Heroes, pricing, FAQs and footers that stack into a full landing page.',
+    tagline: 'Mix heroes, pricing sections and more in the Landing Builder.',
     proPath: '/docs/blocks'
   },
   {
@@ -69,7 +83,7 @@ export const PRO_SECTIONS: ProSection[] = [
     icon: 'box',
     countKey: 'appUi',
     countLabel: 'app UI blocks',
-    tagline: 'Dashboards, tables, AI chat and auth, in two styles and one theme panel.',
+    tagline: 'Dashboards, tables and AI interfaces in two styles, with RTL support.',
     proPath: '/docs/app-ui'
   },
   {
@@ -78,17 +92,16 @@ export const PRO_SECTIONS: ProSection[] = [
     icon: 'layout-template',
     countKey: 'templates',
     countLabel: 'full templates',
-    tagline: 'Multi-page Next.js sites. Swap the copy and deploy.',
+    tagline: 'Complete sites with source code for both Next.js and Astro.',
     proPath: '/docs/templates'
   },
   {
     slug: 'agent-kit',
     label: 'Agent Kit',
-    sidebarLabel: 'Skills',
     icon: 'bot',
     countKey: 'agentKit',
-    countLabel: 'agent skills',
-    tagline: 'Give Claude Code, Cursor and Copilot real design taste.',
+    countLabel: 'Agent Kit items',
+    tagline: 'Design skills, page prompts and recipes for your coding agent.',
     proPath: '/docs/agent-kit'
   }
 ];

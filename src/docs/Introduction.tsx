@@ -1,44 +1,99 @@
-import { For, Match, Switch, onSettled } from 'solid-js';
+import { For, Show, onSettled } from 'solid-js';
+import type { JSX } from '@solidjs/web';
 import {
+  AiChat02Icon,
   ArrowRight02Icon,
+  ArrowTurnBackwardIcon,
   ArrowUpRight01Icon,
+  Copy01Icon,
   Image01Icon,
+  McpServerIcon,
   Motion01Icon,
   MousePointerClickIcon,
   PuzzleIcon,
-  TextFontIcon
+  Search01Icon,
+  TextFontIcon,
+  Tick02Icon
 } from '@hugeicons/core-free-icons';
 import HugeiconsIcon, { type IconSvgElement } from '@/components/icons/HugeiconsIcon';
-import { SearchIcon } from '@/components/icons/Icons';
-import { GITHUB_URL, jsrepoAddSnippet } from '@/constants/cli';
+import { GITHUB_URL, REGISTRY_BASE } from '@/constants/cli';
 import { CATEGORIES, TOTAL_COMPONENTS } from '@/constants/Categories';
+import { proLinkProps, toolsLinkProps } from '@/utils/pro';
+import { TOOLS } from '@/components/landing/Tools/toolList';
 import CommandList from './CommandList';
 import CopyPageButton from './CopyPageButton';
 import DocsButtonBar from './DocsButtonBar';
 
 const SLIDERS = [
-  { label: 'Delay', value: 0.32 },
-  { label: 'Duration', value: 0.64 },
-  { label: 'Threshold', value: 0.48 }
+  { label: 'Delay', value: '40ms', fill: '34%' },
+  { label: 'Duration', value: '0.6s', fill: '64%' },
+  { label: 'Threshold', value: '0.1', fill: '22%' }
 ];
 
-type Visual = 'search' | 'sliders' | 'cli';
-
-const QUICK_START_STEPS: { title: string; description: string; visual: Visual }[] = [
+const QUICK_START_STEPS: { title: string; path: string; description: string; visual: () => JSX.Element }[] = [
   {
-    title: 'Find a component',
-    description: 'Browse five categories or search for the effect you have in mind.',
-    visual: 'search'
+    title: 'Browse components',
+    path: '/get-started/index',
+    description: 'Find an effect by name or explore a category.',
+    visual: () => (
+      <>
+        <span class="docs-qs-field">
+          <HugeiconsIcon icon={Search01Icon} size={14} />
+          split
+          <span class="docs-qs-caret" />
+        </span>
+        <For each={['Split Text', 'Split Flap Text']}>
+          {(name, index) => (
+            <span class="docs-qs-result">
+              <HugeiconsIcon icon={TextFontIcon} size={13} />
+              {name}
+              <Show when={index() === 0}>
+                <HugeiconsIcon icon={ArrowTurnBackwardIcon} size={13} />
+              </Show>
+            </span>
+          )}
+        </For>
+      </>
+    )
   },
   {
-    title: 'Make it yours',
-    description: 'Tune props in the live preview or start from a preset. The code follows along.',
-    visual: 'sliders'
+    title: 'Try Split Text',
+    path: '/text-animations/split-text',
+    description: 'Adjust the timing and see each change live.',
+    visual: () => (
+      <For each={SLIDERS}>
+        {slider => (
+          <span class="docs-qs-slider" style={{ '--fill': slider.fill }}>
+            {slider.label}
+            <span>{slider.value}</span>
+          </span>
+        )}
+      </For>
+    )
   },
   {
-    title: 'Add it to your project',
-    description: 'Install it with one command, or copy the source straight in.',
-    visual: 'cli'
+    title: 'Installation guide',
+    path: '/get-started/installation',
+    description: 'Add it with one command or copy the source.',
+    visual: () => (
+      <span class="docs-qs-cli">
+        <span class="docs-qs-terminal">Terminal</span>
+        <span class="docs-qs-command">
+          <span class="docs-qs-install">
+            <span>$</span> npx shadcn@latest add
+            <br />
+            @solid-bits/SplitText
+          </span>
+          <span class="docs-qs-files">
+            SplitText.tsx
+            <span>SplitText.css</span>
+          </span>
+          <span class="docs-qs-success">
+            <HugeiconsIcon icon={Tick02Icon} size={12} /> Installed
+          </span>
+        </span>
+      </span>
+    )
   }
 ];
 
@@ -72,6 +127,19 @@ const LIBRARY = CATEGORIES.filter(category => CATEGORY_DETAILS[category.name]).m
   ...CATEGORY_DETAILS[category.name]
 }));
 
+const TOOL_BLURBS: Record<string, string> = {
+  'background-studio':
+    'Start from a preset, tune any animated background live, then export the code, a 4K image or a looping video.',
+  'center-stage':
+    'Put a screenshot or recording on lifelike devices with depth and shadows. Perfect for launch videos or demos.',
+  'shape-magic':
+    'Design a logo mark or style your own logo with 3D materials. Export SVG, PNG, favicons, video or React.',
+  'texture-lab':
+    'Run photos, videos or your camera through 160 styles and 75+ effects, then export images, videos or GIFs.',
+  'sound-lab':
+    'Tune polished interface and video sounds live, then install one with a single command or download WAV, MP3 or OGG.'
+};
+
 const PRINCIPLES = [
   {
     title: 'You own the code',
@@ -91,60 +159,7 @@ const PRINCIPLES = [
   }
 ];
 
-const jsrepoCommand = jsrepoAddSnippet('split-text', 'npm');
-
-const CornerDownLeftIcon = () => (
-  <svg
-    width="11"
-    height="11"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M20 4v7a4 4 0 0 1-4 4H4" />
-    <path d="m9 10-5 5 5 5" />
-  </svg>
-);
-
-const QuickStartVisual = (props: { visual: Visual }) => (
-  <Switch>
-    <Match when={props.visual === 'search'}>
-      <span class="docs-qs-field">
-        <SearchIcon size={12} />
-        split te
-        <span class="docs-qs-caret" />
-      </span>
-      <span class="docs-qs-result is-active">
-        Split Text
-        <CornerDownLeftIcon />
-      </span>
-      <span class="docs-qs-result">Split Flap Text</span>
-    </Match>
-    <Match when={props.visual === 'sliders'}>
-      <For each={SLIDERS}>
-        {slider => (
-          <span class="docs-qs-slider">
-            {slider.label}
-            <span class="docs-qs-track">
-              <span class="docs-qs-fill" style={{ width: `${slider.value * 100}%` }} />
-            </span>
-          </span>
-        )}
-      </For>
-    </Match>
-    <Match when={props.visual === 'cli'}>
-      <span class="docs-qs-cli">
-        <span class="docs-qs-prompt">$</span> npx jsrepo add
-        <br />
-        solid-bits.dev/r/SplitText
-      </span>
-    </Match>
-  </Switch>
-);
+const PRO_LINK = proLinkProps('/', 'docs-introduction');
 
 export default function Introduction() {
   onSettled(() => {
@@ -159,58 +174,45 @@ export default function Introduction() {
       </div>
 
       <p class="docs-lead">
-        Solid Bits is a free, open source library of animated SolidJS components and backgrounds that you copy into your
-        project and make your own.
-      </p>
-
-      <p class="docs-paragraph docs-intro-sublead">
-        There are {TOTAL_COMPONENTS} of them across five categories. Tune any of them in a live preview, then install it
-        in your project with one command.
+        Solid Bits is a free, open source library of {TOTAL_COMPONENTS} animated SolidJS components and backgrounds.
+        Customize them in the browser, then add the source to your project.
       </p>
 
       <div class="docs-quickstart">
-        <div class="docs-quickstart-steps">
-          <For each={QUICK_START_STEPS}>
-            {(step, index) => (
-              <div class="docs-quickstart-step">
-                <div class="docs-quickstart-well" aria-hidden="true">
-                  <QuickStartVisual visual={step.visual} />
-                </div>
-                <div class="docs-quickstart-text">
-                  <span class="docs-quickstart-index">Step {index() + 1}</span>
-                  <h2>{step.title}</h2>
-                  <p>{step.description}</p>
-                </div>
+        <For each={QUICK_START_STEPS}>
+          {step => (
+            <a class="docs-quickstart-step" href={step.path}>
+              <div class="docs-quickstart-well" aria-hidden="true">
+                <div class="docs-qs-preview">{step.visual()}</div>
               </div>
-            )}
-          </For>
-        </div>
-        <div class="docs-quickstart-actions">
-          <a href="/get-started/index" class="docs-quickstart-primary">
-            Browse components
-            <HugeiconsIcon icon={ArrowRight02Icon} size={15} strokeWidth={1.8} />
-          </a>
-          <a href="/get-started/installation" class="docs-quickstart-secondary">
-            Installation guide
-          </a>
-        </div>
+              <div class="docs-quickstart-text">
+                <h2>
+                  {step.title}
+                  <HugeiconsIcon icon={ArrowRight02Icon} size={15} strokeWidth={1.8} />
+                </h2>
+                <p>{step.description}</p>
+              </div>
+            </a>
+          )}
+        </For>
       </div>
 
       <h2 class="docs-section-title">What's inside</h2>
 
-      <p class="docs-paragraph">Every component belongs to one of five categories. Open one to browse it.</p>
+      <p class="docs-paragraph">
+        Browse all {TOTAL_COMPONENTS} components across {LIBRARY.length} categories.
+      </p>
 
       <div class="docs-intro-cats">
         <For each={LIBRARY}>
           {category => (
             <a href={category.path} class="docs-intro-cat">
               <span class="docs-intro-cat-icon" aria-hidden="true">
-                <HugeiconsIcon icon={category.icon} size={18} strokeWidth={1.6} />
+                <HugeiconsIcon icon={category.icon} size={22} strokeWidth={1.6} />
               </span>
               <div class="docs-intro-cat-text">
                 <h3>
-                  {category.name}
-                  <span class="docs-intro-count">{category.count}</span>
+                  {category.name} <span class="docs-intro-count">{category.count}</span>
                 </h3>
                 <p>{category.description}</p>
               </div>
@@ -227,40 +229,74 @@ export default function Introduction() {
         version to reach for, and it drops straight into any SolidJS 2 or SolidStart project.
       </p>
 
-      <p class="docs-paragraph">The install name is the component's name. With jsrepo it looks like this:</p>
+      <div class="docs-intro-setup">
+        <CommandList
+          items={[
+            {
+              key: 'shadcn',
+              label: 'Install Split Text with shadcn',
+              command: 'npx shadcn@latest add',
+              target: `${REGISTRY_BASE}/SplitText.json`
+            }
+          ]}
+        />
+      </div>
 
-      <CommandList items={[{ key: 'jsrepo', label: 'jsrepo', command: jsrepoCommand }]} />
-
-      <p class="docs-paragraph docs-intro-after">
-        The shadcn CLI works too, or you can copy the file from any component's Code tab. The{' '}
+      <p class="docs-intro-after">
+        The{' '}
         <a class="docs-inline-link" href="/get-started/installation">
-          Installation guide
+          installation guide
         </a>{' '}
-        walks through each option.
+        also covers jsrepo and copying the source files.
       </p>
 
-      <h2 class="docs-section-title">Built for AI workflows</h2>
+      <h2 class="docs-section-title">Working with AI</h2>
 
-      <p class="docs-paragraph">
-        Every component is plain, readable source, which makes it easy for coding agents to work with. A few extras
-        help:
-      </p>
-
-      <ul class="docs-list docs-intro-list">
-        <li class="docs-list-item">
-          <strong>Copy for AI</strong> on every component copies a ready prompt, your configured code or the install
-          command, or opens it in ChatGPT, Claude or v0.
+      <ul class="docs-intro-ai">
+        <li>
+          <HugeiconsIcon icon={AiChat02Icon} size={19} />
+          <div>
+            <strong>Copy for AI</strong>{' '}
+            <p>Copy code or an install command, or open a prompt in ChatGPT, Claude or v0.</p>
+          </div>
         </li>
-        <li class="docs-list-item">
-          <strong>Copy as Markdown</strong> on every docs page, this one included, for pasting into a chat.
+        <li>
+          <HugeiconsIcon icon={Copy01Icon} size={19} />
+          <div>
+            <strong>Copy as Markdown</strong> <p>Copy any docs page, including its code examples, into a chat.</p>
+          </div>
         </li>
-        <li class="docs-list-item">
-          <strong>MCP</strong> through the shadcn MCP server lets your agent find and install components for you.{' '}
-          <a class="docs-inline-link" href="/get-started/mcp">
-            Set it up
-          </a>
+        <li>
+          <HugeiconsIcon icon={McpServerIcon} size={19} />
+          <div>
+            <a href="/get-started/mcp">
+              Set up MCP <HugeiconsIcon icon={ArrowRight02Icon} size={15} />
+            </a>{' '}
+            <p>Let your agent find and install components through the shadcn MCP server.</p>
+          </div>
         </li>
       </ul>
+
+      <h2 class="docs-section-title">Free tools</h2>
+
+      <p class="docs-paragraph">Five browser tools, free to use.</p>
+
+      <div class="docs-intro-cats">
+        <For each={TOOLS}>
+          {tool => (
+            <a {...toolsLinkProps(tool.path, 'docs-introduction')} class="docs-intro-cat">
+              <span class="docs-intro-cat-icon" aria-hidden="true">
+                <HugeiconsIcon icon={tool.hugeicon} size={22} strokeWidth={1.6} />
+              </span>
+              <div class="docs-intro-cat-text">
+                <h3>{tool.label}</h3>
+                <p>{TOOL_BLURBS[tool.id]}</p>
+              </div>
+              <HugeiconsIcon class="docs-intro-arrow" icon={ArrowUpRight01Icon} size={16} strokeWidth={1.8} />
+            </a>
+          )}
+        </For>
+      </div>
 
       <h2 class="docs-section-title">Principles</h2>
 
@@ -322,11 +358,11 @@ export default function Introduction() {
           lists every new component and update by month.
         </li>
         <li class="docs-list-item">
-          <strong>React, Vue and Svelte.</strong> The original library lives at{' '}
+          <strong>React, Vue and Svelte.</strong> Official versions live at{' '}
           <a class="docs-inline-link" href="https://reactbits.dev/" target="_blank" rel="noopener noreferrer">
             React Bits
           </a>
-          , with ports at{' '}
+          ,{' '}
           <a class="docs-inline-link" href="https://vue-bits.dev/" target="_blank" rel="noopener noreferrer">
             Vue Bits
           </a>{' '}
@@ -335,6 +371,14 @@ export default function Introduction() {
             Svelte Bits
           </a>
           .
+        </li>
+        <li class="docs-list-item">
+          <strong>Building with React too?</strong>{' '}
+          <a class="docs-inline-link" {...PRO_LINK}>
+            React Bits Pro
+          </a>{' '}
+          adds animated components, marketing blocks, App UI, Next.js and Astro templates, and the Agent Kit. You can
+          browse and install components from your editor through the Pro MCP server.
         </li>
       </ul>
 

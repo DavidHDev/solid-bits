@@ -1,7 +1,6 @@
 import { ariaBool } from '@/utils/aria';
-import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
-import gsap from 'gsap';
-import { Cancel01Icon, Search01Icon } from '@hugeicons/core-free-icons';
+import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
+import { Cancel01Icon, GridViewIcon, Search01Icon, Sorting01Icon, Undo03Icon } from '@hugeicons/core-free-icons';
 import HugeiconsIcon from '@/components/icons/HugeiconsIcon';
 import { HeartIcon, TrashIcon } from '@/components/icons/Icons';
 import { usePreviewMediaAllowed } from '@/hooks/usePreviewMediaAllowed';
@@ -17,8 +16,7 @@ import ToolbarSelect from './ToolbarSelect';
 const SORT_NAME = 'A to Z';
 const SORT_NEWEST = 'Newest';
 const SORT_OPTIONS = [SORT_NAME, SORT_NEWEST];
-const ALL = 'All Components';
-const CLEAR_APPEAR_DEBOUNCE_MS = 300;
+const ALL = 'All components';
 
 type Item = {
   key: string;
@@ -84,19 +82,17 @@ export default function ComponentList(props: {
       : `${props.basePath ?? ''}/${slug(fromPascal(item.categoryKey))}/${slug(fromPascal(item.componentKey))}`;
   };
 
+  const defaultSort = () =>
+    props.sorting === 'newest' ? SORT_NEWEST : props.sorting === 'alphabetical' ? SORT_NAME : null;
   const [hoveredKey, setHoveredKey] = createSignal<string | null>(null);
-  const [sortMode, setSortMode] = createSignal<string | null>(() =>
-    props.sorting === 'newest' ? SORT_NEWEST : props.sorting === 'alphabetical' ? SORT_NAME : null
-  );
+  const [sortMode, setSortMode] = createSignal<string | null>(() => defaultSort());
   const [selectedCategory, setSelectedCategory] = createSignal(ALL);
   const [search, setSearch] = createSignal('');
   const [newOnly, setNewOnly] = createSignal(false);
   const [savedSet, setSavedSet] = createSignal(new Set(getSavedComponents()));
-  const [debouncedSearch, setDebouncedSearch] = createSignal('');
   const previewMediaAllowed = usePreviewMediaAllowed();
-  let clearSlotEl: HTMLDivElement | undefined;
-  let clearBtnEl: HTMLButtonElement | undefined;
-  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  let scrollEl: HTMLDivElement | undefined;
+  let searchEl: HTMLInputElement | undefined;
 
   const items = createMemo<Item[]>(() => {
     if (!props.list) return [];
@@ -145,51 +141,27 @@ export default function ComponentList(props: {
   });
 
   const directory = createMemo(() => [...filtered()].sort((a, b) => a.title.localeCompare(b.title)));
-  const controlsDisabled = () => items().length === 0;
   const hasCategoryFilter = () => showCategoryFilter() && selectedCategory() !== ALL;
   const newSinceLastVisitCount = () => items().filter(item => !item.hidden && item.isNewSinceLastVisit).length;
   const hasActiveFilters = () => hasCategoryFilter() || newOnly() || search().trim().length > 0;
+  const canReset = () => hasActiveFilters() || (Boolean(props.showSortControl) && sortMode() !== defaultSort());
   const showNewStatus = () => newSinceLastVisitCount() > 0 && (!hasActiveFilters() || newOnly());
-  const showClear = createMemo(
-    () => !controlsDisabled() && (hasCategoryFilter() || newOnly() || debouncedSearch().trim().length > 0)
-  );
 
-  createEffect(search, value => {
-    clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => setDebouncedSearch(value), CLEAR_APPEAR_DEBOUNCE_MS);
-  });
+  const changeFilter = (apply: () => void) => {
+    apply();
+    if (window.scrollY > 0) scrollEl?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  };
 
-  createEffect(
-    showClear,
-    visible => {
-      const slot = clearSlotEl;
-      const btn = clearBtnEl;
-      if (!slot || !btn) return;
-      gsap.killTweensOf([slot, btn]);
-      if (visible) {
-        gsap
-          .timeline()
-          .to(slot, { width: 44, duration: 0.3, ease: 'power2.out' })
-          .fromTo(
-            btn,
-            { scale: 0.6, opacity: 0 },
-            { scale: 1, opacity: 1, duration: 0.25, ease: 'power2.out', force3D: true },
-            '<0.05'
-          );
-      } else {
-        gsap
-          .timeline()
-          .to(btn, { scale: 0, opacity: 0, duration: 0.15, ease: 'power2.in' })
-          .to(slot, { width: 0, duration: 0.25, ease: 'power2.inOut' }, '+=0');
-      }
-    },
-    { defer: true }
-  );
+  const clearSearch = () => {
+    changeFilter(() => setSearch(''));
+    searchEl?.focus({ preventScroll: true });
+  };
 
   const clearFilters = () => {
-    setSearch('');
+    clearSearch();
     setSelectedCategory(ALL);
     setNewOnly(false);
+    setSortMode(defaultSort());
   };
 
   const setHoverToItemAtPoint = (x: number, y: number) => {
@@ -236,12 +208,11 @@ export default function ComponentList(props: {
     return () => {
       window.removeEventListener('favorites:updated', updateSaved);
       window.removeEventListener('storage', onStorage);
-      clearTimeout(debounceTimer);
     };
   });
 
   return (
-    <div class="category-page docs-catalog">
+    <div ref={el => (scrollEl = el)} class="category-page docs-catalog">
       <header class="docs-catalog-header page-transition-fade">
         <Show when={props.title}>
           <div class="docs-catalog-heading">
@@ -250,9 +221,10 @@ export default function ComponentList(props: {
               <Show
                 when={showNewStatus()}
                 fallback={
-                  <Show when={hasActiveFilters()}>
+                  <Show when={items().length}>
                     <span>
-                      {filtered().length} {filtered().length === 1 ? 'component' : 'components'} found
+                      {filtered().length} {filtered().length === 1 ? 'component' : 'components'}
+                      {hasActiveFilters() ? ' found' : ''}
                     </span>
                   </Show>
                 }
@@ -261,7 +233,7 @@ export default function ComponentList(props: {
                   type="button"
                   aria-pressed={ariaBool(newOnly())}
                   title={newOnly() ? 'Show all components' : 'Show new components'}
-                  onClick={() => setNewOnly(value => !value)}
+                  onClick={() => changeFilter(() => setNewOnly(value => !value))}
                 >
                   {newOnly() ? filtered().length : newSinceLastVisitCount()} new since your last visit
                 </button>
@@ -270,140 +242,166 @@ export default function ComponentList(props: {
           </div>
         </Show>
 
-        <div class="docs-catalog-toolbar" data-disabled={controlsDisabled() ? '' : undefined}>
-          <label class="docs-search" data-disabled={controlsDisabled() ? '' : undefined}>
-            <HugeiconsIcon icon={Search01Icon} size={16} strokeWidth={1.6} />
-            <input
-              type="search"
-              placeholder="Search..."
-              aria-label="Search components"
-              value={search()}
-              onInput={e => setSearch(e.currentTarget.value)}
-              disabled={controlsDisabled()}
-              tabindex={controlsDisabled() ? -1 : 0}
-            />
-          </label>
-
-          <Show when={showCategoryFilter()}>
-            <ToolbarSelect
-              value={selectedCategory()}
-              options={categoriesList}
-              name="component-list-category-filter"
-              width="180px"
-              disabled={controlsDisabled()}
-              onChange={setSelectedCategory}
-            />
-          </Show>
-
-          <Show when={props.showSortControl && sortMode()}>
-            <ToolbarSelect
-              value={sortMode()!}
-              options={SORT_OPTIONS}
-              name="component-list-sort"
-              width="130px"
-              disabled={controlsDisabled()}
-              onChange={setSortMode}
-            />
-          </Show>
-
-          <div ref={el => (clearSlotEl = el)} class="docs-clear-slot">
-            <button
-              ref={el => (clearBtnEl = el)}
-              type="button"
-              aria-label="Clear filters"
-              class="docs-tool docs-tool--icon docs-clear"
-              tabindex={showClear() ? 0 : -1}
-              style={{ 'pointer-events': showClear() ? 'auto' : 'none' }}
-              onClick={clearFilters}
-            >
-              <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.6} />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <Show
-        when={filtered().length > 0}
-        fallback={
-          <div class="docs-catalog-empty" role="status">
-            <h2>{items().length > 0 ? 'No results...' : 'Nothing here yet...'}</h2>
-            <p>{items().length > 0 ? 'Try adjusting your filters' : 'Tap the heart on any component to save it'}</p>
-            <div class="docs-catalog-empty-actions">
-              <Show
-                when={items().length > 0}
-                fallback={
-                  <a href="/get-started/index" class="docs-pill-button">
-                    Browse Components
-                  </a>
-                }
+        <Show when={items().length > 0}>
+          <div class="docs-catalog-controls" role="group" aria-label="Component filters">
+            <Show when={canReset()}>
+              <button
+                type="button"
+                class="docs-catalog-reset"
+                aria-label="Clear filters"
+                title="Clear filters"
+                onClick={clearFilters}
               >
-                <button type="button" class="docs-pill-button" onClick={clearFilters}>
-                  Clear Filters
-                </button>
-              </Show>
+                <HugeiconsIcon icon={Undo03Icon} size={15} strokeWidth={1.7} />
+                <span>Clear filters</span>
+              </button>
+            </Show>
+            <div class="docs-catalog-toolbar">
+              <div class="docs-catalog-search">
+                <HugeiconsIcon icon={Search01Icon} size={15} strokeWidth={1.7} />
+                <input
+                  ref={el => (searchEl = el)}
+                  type="search"
+                  value={search()}
+                  placeholder="Search components"
+                  aria-label="Search components"
+                  onInput={e => {
+                    const value = e.currentTarget.value;
+                    changeFilter(() => setSearch(value));
+                  }}
+                />
+                <Show when={search()}>
+                  <button type="button" aria-label="Clear search" onClick={clearSearch}>
+                    <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={1.8} />
+                  </button>
+                </Show>
+              </div>
+
+              <div class="docs-catalog-pickers">
+                <Show when={showCategoryFilter()}>
+                  <ToolbarSelect
+                    value={selectedCategory()}
+                    options={categoriesList}
+                    name="component-list-category-filter"
+                    label="Category"
+                    icon={GridViewIcon}
+                    width="158px"
+                    onChange={value => changeFilter(() => setSelectedCategory(value))}
+                  />
+                </Show>
+
+                <Show when={props.showSortControl}>
+                  <ToolbarSelect
+                    value={sortMode() ?? ''}
+                    options={SORT_OPTIONS}
+                    name="component-list-sort"
+                    label="Sort by"
+                    icon={Sorting01Icon}
+                    width="108px"
+                    onChange={value => changeFilter(() => setSortMode(value))}
+                  />
+                </Show>
+              </div>
             </div>
           </div>
-        }
-      >
-        <div class="docs-catalog-grid">
-          <For each={filtered()}>
-            {item => (
-              <a
-                href={pathFor(item)}
-                data-item-key={item.key}
-                role="group"
-                class="browse-card"
-                onMouseEnter={() => setHoveredKey(item.key)}
-                onMouseLeave={() => hoveredKey() === item.key && setHoveredKey(null)}
-              >
-                <div class="browse-card-media">
-                  <LazyCardMedia
-                    videoUrl={item.videoUrl}
-                    title={item.title}
-                    playing={previewMediaAllowed() && hoveredKey() === item.key}
-                  />
-                  <Show when={item.isNew || item.isNewSinceLastVisit}>
-                    <span class="browse-card-badge">{item.isNewSinceLastVisit ? 'Since last visit' : 'New'}</span>
+        </Show>
+      </header>
+
+      <div class="docs-catalog-body">
+        <Show
+          when={filtered().length > 0}
+          fallback={
+            <div class="docs-catalog-empty" role="status">
+              <div class="docs-catalog-empty-inner">
+                <span class="docs-catalog-empty-icon" aria-hidden="true">
+                  <Show when={items().length} fallback={<HeartIcon size={22} />}>
+                    <HugeiconsIcon icon={Search01Icon} size={22} />
                   </Show>
+                </span>
+                <p class="docs-catalog-empty-title">
+                  {items().length > 0 ? 'No matching components' : 'No favorites yet'}
+                </p>
+                <p class="docs-catalog-empty-text">
+                  {items().length > 0
+                    ? 'Try a different search or clear the filters.'
+                    : 'Select the heart on a component to save it here.'}
+                </p>
+                <div class="docs-catalog-empty-actions">
                   <Show
-                    when={props.hasDeleteButton}
+                    when={items().length > 0}
                     fallback={
-                      <Show when={props.hasFavoriteButton}>
-                        <button
-                          type="button"
-                          aria-label={savedSet().has(item.key) ? 'Remove from favorites' : 'Add to favorites'}
-                          class="browse-card-fav"
-                          data-saved={savedSet().has(item.key) ? '' : undefined}
-                          data-visible={savedSet().has(item.key) || hoveredKey() === item.key ? '' : undefined}
-                          data-interactive={hoveredKey() === item.key ? '' : undefined}
-                          onClick={event => toggleFavorite(event, item)}
-                        >
-                          <HeartIcon size={13} filled={savedSet().has(item.key)} />
-                        </button>
-                      </Show>
+                      <a href="/get-started/index" class="docs-pill-button">
+                        Browse components
+                      </a>
                     }
                   >
-                    <button
-                      type="button"
-                      aria-label="Remove from favorites"
-                      class="browse-card-fav browse-card-fav--delete"
-                      data-visible={hoveredKey() === item.key ? '' : undefined}
-                      data-interactive={hoveredKey() === item.key ? '' : undefined}
-                      onClick={event => removeFavorite(event, item.key)}
-                    >
-                      <TrashIcon size={13} />
+                    <button type="button" class="docs-pill-button" onClick={clearFilters}>
+                      Clear filters
                     </button>
                   </Show>
                 </div>
-                <div class="browse-card-text">
-                  <p class="browse-card-title">{item.title}</p>
-                  <p class="browse-card-category">{item.categoryLabel}</p>
-                </div>
-              </a>
-            )}
-          </For>
-        </div>
-      </Show>
+              </div>
+            </div>
+          }
+        >
+          <div class="docs-catalog-grid">
+            <For each={filtered()}>
+              {item => (
+                <a
+                  href={pathFor(item)}
+                  data-item-key={item.key}
+                  role="group"
+                  class="browse-card"
+                  onMouseEnter={() => setHoveredKey(item.key)}
+                  onMouseLeave={() => hoveredKey() === item.key && setHoveredKey(null)}
+                >
+                  <div class="browse-card-media">
+                    <LazyCardMedia
+                      videoUrl={item.videoUrl}
+                      title={item.title}
+                      playing={previewMediaAllowed() && hoveredKey() === item.key}
+                    />
+                    <Show when={item.isNew || item.isNewSinceLastVisit}>
+                      <span class="browse-card-badge">{item.isNewSinceLastVisit ? 'Since last visit' : 'New'}</span>
+                    </Show>
+                    <Show
+                      when={props.hasDeleteButton}
+                      fallback={
+                        <Show when={props.hasFavoriteButton}>
+                          <button
+                            type="button"
+                            aria-label={savedSet().has(item.key) ? 'Remove from favorites' : 'Add to favorites'}
+                            class="browse-card-fav"
+                            data-saved={savedSet().has(item.key) ? '' : undefined}
+                            data-visible={savedSet().has(item.key) || hoveredKey() === item.key ? '' : undefined}
+                            onClick={event => toggleFavorite(event, item)}
+                          >
+                            <HeartIcon size={13} filled={savedSet().has(item.key)} />
+                          </button>
+                        </Show>
+                      }
+                    >
+                      <button
+                        type="button"
+                        aria-label="Remove from favorites"
+                        class="browse-card-fav browse-card-fav--delete"
+                        data-visible={hoveredKey() === item.key ? '' : undefined}
+                        onClick={event => removeFavorite(event, item.key)}
+                      >
+                        <TrashIcon size={13} />
+                      </button>
+                    </Show>
+                  </div>
+                  <div class="browse-card-text">
+                    <p class="browse-card-title">{item.title}</p>
+                    <p class="browse-card-category">{item.categoryLabel}</p>
+                  </div>
+                </a>
+              )}
+            </For>
+          </div>
+        </Show>
+      </div>
 
       <Show when={props.showDirectory && filtered().length > 0}>
         <details class="docs-directory">

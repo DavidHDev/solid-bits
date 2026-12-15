@@ -1,195 +1,203 @@
-import { For, Match, Show, Switch } from 'solid-js';
-import { markWhite } from '@/assets/logos';
+import { For, Show, createEffect, createSignal } from 'solid-js';
+import { TOTAL_COMPONENTS } from '@/constants/Categories';
+import { componentMetadata } from '@/constants/Information';
+import { usePreviewMediaAllowed } from '@/hooks/usePreviewMediaAllowed';
 import { isLight } from '@/hooks/useTheme';
-import Deferred, { contentLoader, type ContentLoader } from '../Deferred';
+import { useInView } from '../hooks/useInView';
 import { useNearOnce } from '../hooks/useNearOnce';
-import { createReveal } from '../reveal';
+import { ArrowRightIcon, ArrowUpRightIcon } from '../icons';
 import './LiveDemo.css';
 
-const MODULES = import.meta.glob([
-  '/src/content/Backgrounds/MicroSlats/MicroSlats.tsx',
-  '/src/content/Animations/ElectricLogo/ElectricLogo.tsx',
-  '/src/content/TextAnimations/TechText/TechText.tsx',
-  '/src/content/Components/CircularCarousel/CircularCarousel.tsx',
-  '/src/content/Micro/HoldButton/HoldButton.tsx'
-]);
+const EXCLUDED_PREVIEWS = new Set(['GlowCursor', 'DriftWall']);
+const NEWEST = Object.values(componentMetadata)
+  .filter(
+    item =>
+      item.category !== 'Micro' && !item.hidden && item.videoUrl && item.added && !EXCLUDED_PREVIEWS.has(item.name)
+  )
+  .sort((a, b) => b.added!.localeCompare(a.added!) || a.name.localeCompare(b.name));
 
-const WELL = { dark: '#090b0e', light: '#ffffff' };
-
-type Card = {
-  key: string;
-  category: string;
-  component: string;
-  poster: string;
-  href: string;
-  span: number;
-  tall?: boolean;
-  load?: ContentLoader;
+const UNBRANDED: Record<string, string> = {
+  TechText: 'TextAnimations/WarpText',
+  ElectricLogo: 'Animations/Strands'
 };
 
-const CARDS: Card[] = [
-  {
-    key: 'slats',
-    category: 'Backgrounds',
-    component: 'Micro Slats',
-    poster: 'microslats',
-    href: '/backgrounds/micro-slats',
-    span: 7,
-    tall: true,
-    load: contentLoader(MODULES, '/src/content/Backgrounds/MicroSlats/MicroSlats.tsx')
-  },
-  {
-    key: 'electric',
-    category: 'Animations',
-    component: 'Electric Logo',
-    poster: 'electriclogo',
-    href: '/animations/electric-logo',
-    span: 5,
-    tall: true,
-    load: contentLoader(MODULES, '/src/content/Animations/ElectricLogo/ElectricLogo.tsx')
-  },
-  {
-    key: 'tech',
-    category: 'Text Animations',
-    component: 'Tech Text',
-    poster: 'techtext',
-    href: '/text-animations/tech-text',
-    span: 4,
-    load: contentLoader(MODULES, '/src/content/TextAnimations/TechText/TechText.tsx')
-  },
-  {
-    key: 'carousel',
-    category: 'Components',
-    component: 'Circular Carousel',
-    poster: 'circularcarousel',
-    href: '/components/circular-carousel',
-    span: 5,
-    load: contentLoader(MODULES, '/src/content/Components/CircularCarousel/CircularCarousel.tsx')
-  },
-  {
-    key: 'hold',
-    category: 'Micro',
-    component: 'Hold Button',
-    poster: 'holdbutton',
-    href: '/micro/hold-button',
-    span: 3,
-    load: contentLoader(MODULES, '/src/content/Micro/HoldButton/HoldButton.tsx')
-  }
+const ROWS = [
+  { speed: -0.039, start: 0.41, ranks: [17, 12, 4, 2, 10, 13, 11] },
+  { speed: 0.048, start: -0.1, ranks: [16, 6, 0, 14, 15, 5, 7] },
+  { speed: -0.038, start: -0.38, ranks: [20, 18, 8, 1, 3, 19, 9] },
+  { speed: 0.044, start: 0.24, ranks: [26, 21, 22, 25, 23, 24, 27] }
 ];
 
-const ArrowUpRight = () => (
-  <svg
-    width="14"
-    height="14"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M7 7h10v10" />
-    <path d="M7 17 17 7" />
-  </svg>
+const CLIPS = ROWS.flatMap(({ ranks, speed, start }, row) =>
+  ranks.map((rank, index) => {
+    const entry = NEWEST[rank];
+    const { name, docsUrl, videoUrl } = componentMetadata[UNBRANDED[entry.name]] ?? entry;
+    const offset = index - Math.floor(ranks.length / 2) + start;
+    const direction = Math.sign(speed);
+    return {
+      row,
+      style: {
+        '--row': String(row - (ROWS.length - 1) / 2),
+        '--steps': String(ranks.length * direction),
+        'animation-duration': `${ranks.length / Math.abs(speed)}s`,
+        'animation-delay': `${-(ranks.length / 2 + offset * direction) / Math.abs(speed)}s`
+      },
+      label: name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2'),
+      path: new URL(docsUrl).pathname,
+      source: videoUrl.replace(/\.webm$/, '')
+    };
+  })
 );
 
-export default function LiveDemo() {
-  const [sectionRef, near] = useNearOnce();
-  const reveal = createReveal();
-  const lite = () => near() && document.documentElement.hasAttribute('data-lite');
+function ClipPreview(props: { asset: string }) {
+  let host: HTMLDivElement | undefined;
 
-  const poster = (card: Card) => (
-    <img
-      class="ln-demo-poster"
-      src={`/assets/videos/${card.poster}${isLight() ? '-light' : ''}.webp`}
-      alt=""
-      loading="lazy"
-      decoding="async"
-    />
+  createEffect(
+    () => props.asset,
+    asset => {
+      if (!host) return;
+      const video = document.createElement('video');
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.tabIndex = -1;
+      for (const format of ['mp4', 'webm']) {
+        const source = document.createElement('source');
+        source.type = `video/${format}`;
+        source.src = `${asset}.${format}`;
+        video.append(source);
+      }
+
+      const canvas = document.createElement('canvas');
+      const context = 'requestVideoFrameCallback' in video ? canvas.getContext('2d', { alpha: false }) : null;
+      const output = context ? canvas : video;
+      host.append(output);
+      let frame: number | undefined;
+      if (context) {
+        const draw = () => {
+          if (!canvas.hasAttribute('data-ready')) {
+            canvas.width = Math.min(video.videoWidth, Math.ceil(canvas.clientWidth * window.devicePixelRatio));
+            canvas.height = Math.round((canvas.width * video.videoHeight) / video.videoWidth);
+            canvas.dataset.ready = '';
+          }
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          frame = video.requestVideoFrameCallback(draw);
+        };
+        frame = video.requestVideoFrameCallback(draw);
+      } else {
+        video.onplaying = () => (video.dataset.ready = '');
+      }
+      video.play().catch(() => undefined);
+
+      return () => {
+        if (frame !== undefined) video.cancelVideoFrameCallback(frame);
+        video.pause();
+        video.replaceChildren();
+        video.load();
+        output.remove();
+      };
+    }
+  );
+
+  return <div ref={el => (host = el)} aria-hidden="true" />;
+}
+
+function Panorama(props: { light: boolean; near: boolean }) {
+  const [panelRef, visible] = useInView('0px');
+  let panel: HTMLDivElement | undefined;
+  const [playing, setPlaying] = createSignal<number[]>([]);
+  const allowVideo = usePreviewMediaAllowed({ requirePointer: false });
+
+  createEffect(
+    () => props.near,
+    near => {
+      if (!near || !panel || typeof IntersectionObserver === 'undefined') return;
+      const wall = panel;
+      const tiles = Array.from(wall.children) as HTMLElement[];
+      const focus = new IntersectionObserver(
+        entries => {
+          for (const { target, intersectionRatio } of entries) {
+            (target as HTMLElement).tabIndex = intersectionRatio >= 0.5 ? 0 : -1;
+          }
+        },
+        { root: wall, threshold: 0.5 }
+      );
+      tiles.forEach(tile => focus.observe(tile));
+      return () => focus.disconnect();
+    }
+  );
+
+  createEffect(
+    () => ({ near: props.near, allow: allowVideo() }),
+    ({ near, allow }) => {
+      if (!near || !allow || !panel || typeof IntersectionObserver === 'undefined') return;
+      const lite = document.documentElement.hasAttribute('data-lite') || window.matchMedia('(pointer: coarse)').matches;
+      const tiles = Array.from(panel.children);
+      const centered = new Map<number, number>();
+      const previews = new IntersectionObserver(
+        entries => {
+          for (const { target, isIntersecting } of entries) {
+            const index = tiles.indexOf(target);
+            const { row } = CLIPS[index];
+            if (isIntersecting) centered.set(row, index);
+            else if (centered.get(row) === index) centered.delete(row);
+          }
+          setPlaying(Array.from(centered.values()));
+        },
+        { rootMargin: '0px -48.5%' }
+      );
+      CLIPS.forEach(({ row }, index) => {
+        if (row === 1 || (row === 2 && !lite)) previews.observe(tiles[index]);
+      });
+      return () => previews.disconnect();
+    }
   );
 
   return (
-    <section ref={sectionRef} class="ln-demo-section">
-      <div class="ln-demo-inner">
-        <h2 class="ln-demo-title">See them in action</h2>
+    <div
+      class="ln-demo-panorama"
+      ref={el => {
+        panel = el;
+        panelRef(el);
+      }}
+      data-running={visible() ? '' : undefined}
+    >
+      <Show when={props.near}>
+        <For each={CLIPS}>
+          {(clip, i) => {
+            const asset = () => (props.light ? `${clip.source}-light` : clip.source);
+            return (
+              <a class="ln-demo-tile" style={clip.style} href={clip.path} aria-label={clip.label} draggable="false">
+                <img src={`${asset()}.webp`} loading="lazy" decoding="async" alt="" draggable="false" />
+                <Show when={visible() && allowVideo() && playing().includes(i())}>
+                  <ClipPreview asset={asset()} />
+                </Show>
+                <span>
+                  {clip.label} <ArrowUpRightIcon size={14} />
+                </span>
+              </a>
+            );
+          }}
+        </For>
+      </Show>
+    </div>
+  );
+}
 
-        <div class="ln-demo-grid">
-          <For each={CARDS} keyed={false}>
-            {(card, i) => (
-              <article
-                ref={reveal(i * 0.07)}
-                class={[
-                  'ln-demo-card',
-                  `ln-demo-card--span-${card().span}`,
-                  { 'ln-demo-card--tall': Boolean(card().tall) }
-                ]}
-              >
-                <div class="ln-demo-well">
-                  <Show when={near()}>
-                    <Show when={!lite() && card().load} fallback={poster(card())}>
-                      <Deferred load={card().load} fallback={poster(card())}>
-                        {Live => (
-                          <Switch>
-                            <Match when={card().key === 'slats'}>
-                              <Live
-                                preset="swell"
-                                color={isLight() ? '#52565c' : '#a2a7b0'}
-                                glintColor={isLight() ? '#11151b' : '#ffffff'}
-                                backgroundColor={isLight() ? WELL.light : WELL.dark}
-                              />
-                            </Match>
-                            <Match when={card().key === 'electric'}>
-                              <Live
-                                src={markWhite}
-                                theme={isLight() ? 'light' : 'dark'}
-                                color={isLight() ? '#1e242b' : '#f2f4f7'}
-                                glowColor="#a2a7b0"
-                                scale={0.5}
-                              />
-                            </Match>
-                            <Match when={card().key === 'tech'}>
-                              <Live
-                                text="Bits"
-                                fontSize={120}
-                                color={isLight() ? '#11151b' : '#ffffff'}
-                                accentColor={isLight() ? '#11151b' : '#ffffff'}
-                              />
-                            </Match>
-                            <Match when={card().key === 'carousel'}>
-                              <Live cardWidth={132} fadeColor={isLight() ? WELL.light : WELL.dark} />
-                            </Match>
-                            <Match when={card().key === 'hold'}>
-                              <div class="ln-demo-center">
-                                <Live
-                                  doneLabel="Confirmed"
-                                  backgroundColor={isLight() ? '#e4e6e9' : '#1e242b'}
-                                  fillColor={isLight() ? '#11151b' : '#f2f4f7'}
-                                  textColor={isLight() ? '#3a3e44' : '#f5f5f5'}
-                                  fillTextColor={isLight() ? '#ffffff' : '#0c0f13'}
-                                >
-                                  Hold to confirm
-                                </Live>
-                              </div>
-                            </Match>
-                          </Switch>
-                        )}
-                      </Deferred>
-                    </Show>
-                  </Show>
-                </div>
-                <a href={card().href} class="ln-demo-caption">
-                  <span class="ln-demo-caption-name">{card().component}</span>
-                  <span class="ln-demo-caption-meta">
-                    {card().category}
-                    <ArrowUpRight />
-                  </span>
-                </a>
-              </article>
-            )}
-          </For>
-        </div>
-      </div>
+export default function LiveDemo() {
+  const [sectionRef, near] = useNearOnce('480px 0px');
+
+  return (
+    <section class="ln-demo-section" ref={sectionRef} aria-labelledby="ln-demo-title">
+      <header class="ln-section-heading ln-demo-heading">
+        <h2 class="ln-demo-title" id="ln-demo-title">
+          See them in action
+        </h2>
+        <a href="/get-started/index">
+          Browse all {TOTAL_COMPONENTS} components <ArrowRightIcon size={15} />
+        </a>
+      </header>
+      <Panorama near={near()} light={isLight()} />
     </section>
   );
 }

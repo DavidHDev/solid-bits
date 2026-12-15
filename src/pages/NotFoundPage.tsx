@@ -1,10 +1,23 @@
-import { For, Loading, Show, createEffect, createMemo, createSignal, lazy, onSettled, type Component } from 'solid-js';
+import {
+  For,
+  Loading,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  onSettled,
+  untrack,
+  type Component
+} from 'solid-js';
 import { Dynamic } from '@solidjs/web';
 import { useLocation, useNavigate } from '@solidjs/router';
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons';
 import HugeiconsIcon from '@/components/icons/HugeiconsIcon';
 import Navbar from '@/components/landing/Navbar/Navbar';
+import useReducedMotion from '@/hooks/useReducedMotion';
 import { colorMode } from '@/hooks/useTheme';
+import Keyed from '@/components/common/Keyed';
 import { findComponentBySlug, suggestComponents } from '@/utils/routeMatch';
 import markup from '@/assets/svg/404.svg?raw';
 import '@/css/not-found.css';
@@ -15,8 +28,8 @@ const MARK_PATH = markup.match(/ d="([^"]+)"/)?.[1] ?? '';
 const STAGE_SCALE = 0.56;
 
 const PALETTES = {
-  dark: { color: '#dcecfa', glowColor: '#0aa0ef', bend: 0.5, glow: 0.2 },
-  light: { color: '#0977ae', glowColor: '#9cc7ea', bend: 0.45, glow: 0.42 }
+  dark: { color: '#f2f4f7', glowColor: '#b1b5bc', bend: 0.5, glow: 0.2 },
+  light: { color: '#24262a', glowColor: '#74767a', bend: 0.45, glow: 0.42 }
 };
 
 const CATEGORY_LINKS = [
@@ -48,9 +61,6 @@ const electricModules = import.meta.glob<{ default: ElectricLogoComponent }>(
 );
 const electricLoader = Object.values(electricModules)[0];
 const ElectricLogo = electricLoader ? lazy(electricLoader) : null;
-
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
 function EmbeddedNotFound() {
   const location = useLocation();
@@ -85,15 +95,15 @@ function FullNotFound() {
   const location = useLocation();
   const navigate = useNavigate();
   const palette = createMemo(() => PALETTES[colorMode()]);
-  const [reducedMotion, setReducedMotion] = createSignal(prefersReducedMotion());
-  const [entering, setEntering] = createSignal(!prefersReducedMotion());
-  const [power, setPower] = createSignal(0);
+  const reducedMotion = useReducedMotion();
+  const [entering, setEntering] = createSignal(!untrack(reducedMotion));
+  const [power, setPower] = createSignal(untrack(reducedMotion) ? 1 : 0);
   let stageEl: HTMLDivElement | undefined;
   let titleEl: HTMLHeadingElement | undefined;
   let timers: ReturnType<typeof setTimeout>[] = [];
   let brownoutTimer: ReturnType<typeof setTimeout> | undefined;
   let lit = false;
-  let reduced = prefersReducedMotion();
+  let reduced = untrack(reducedMotion);
 
   const segments = createMemo(() => location.pathname.split('/').filter(Boolean));
   const lastSegment = createMemo(() => segments()[segments().length - 1] || '');
@@ -106,10 +116,6 @@ function FullNotFound() {
 
   const play = (sequence: [number, number][]) => {
     clearTimers();
-    if (prefersReducedMotion()) {
-      setPower(sequence[sequence.length - 1][1]);
-      return;
-    }
     sequence.forEach(([at, level]) => {
       timers.push(setTimeout(() => setPower(level), at));
     });
@@ -148,18 +154,27 @@ function FullNotFound() {
     }
   );
 
-  onSettled(() => {
-    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const syncMotion = () => {
-      setReducedMotion(motionQuery.matches);
-      if (motionQuery.matches) setEntering(false);
-      clearTimers();
-      setPower(1);
-    };
-    motionQuery.addEventListener('change', syncMotion);
+  createEffect(reducedMotion, isReduced => {
+    if (isReduced) {
+      setEntering(false);
+      return;
+    }
     const enteringTimer = setTimeout(() => setEntering(false), 1900);
-    play(BOOT);
+    return () => clearTimeout(enteringTimer);
+  });
 
+  createEffect(
+    () => [entering(), reducedMotion()] as const,
+    ([isEntering, isReduced]) => {
+      if (isEntering && !isReduced) play(BOOT);
+      else {
+        clearTimers();
+        setPower(1);
+      }
+    }
+  );
+
+  onSettled(() => {
     let resizeObserver: ResizeObserver | null = null;
     const stage = stageEl;
     const title = titleEl;
@@ -173,14 +188,12 @@ function FullNotFound() {
     return () => {
       clearTimers();
       clearTimeout(brownoutTimer);
-      clearTimeout(enteringTimer);
       resizeObserver?.disconnect();
-      motionQuery.removeEventListener('change', syncMotion);
     };
   });
 
   return (
-    <div class="nf" data-entering={entering() ? '' : undefined} style={{ '--nf-power': power() }}>
+    <div class="nf" data-entering={entering() ? '' : undefined}>
       <Navbar showDocs />
 
       <main class="nf-main">
@@ -192,30 +205,34 @@ function FullNotFound() {
               </svg>
               <Show when={ElectricLogo}>
                 <Loading fallback={null}>
-                  <Dynamic
-                    component={ElectricLogo!}
-                    src={MARK_SRC}
-                    theme={colorMode()}
-                    color={palette().color}
-                    glowColor={palette().glowColor}
-                    bend={palette().bend}
-                    glow={palette().glow}
-                    intensity={power()}
-                    interactive={!reducedMotion()}
-                    speed={reducedMotion() ? 0 : 1.8}
-                    arcs={reducedMotion() ? 0 : 0.55}
-                    flicker={reducedMotion() ? 0 : 0.3}
-                    scale={STAGE_SCALE}
-                    thickness={1.6}
-                    cursorRadius={90}
-                  />
+                  <Keyed token={reducedMotion()}>
+                    {() => (
+                      <Dynamic
+                        component={ElectricLogo!}
+                        src={MARK_SRC}
+                        theme={colorMode()}
+                        color={palette().color}
+                        glowColor={palette().glowColor}
+                        bend={palette().bend}
+                        glow={palette().glow}
+                        intensity={power()}
+                        interactive={!reducedMotion()}
+                        speed={reducedMotion() ? 0 : 1.8}
+                        arcs={reducedMotion() ? 0 : 0.55}
+                        flicker={reducedMotion() ? 0 : 0.3}
+                        scale={STAGE_SCALE}
+                        thickness={1.6}
+                        cursorRadius={90}
+                      />
+                    )}
+                  </Keyed>
                 </Loading>
               </Show>
             </div>
           </div>
 
           <h1 ref={el => (titleEl = el)} class="nf-title">
-            <span class="nf-sr-only">404.</span>
+            <span class="nf-sr-only">404. </span>
             This page doesn’t exist
           </h1>
           <p class="nf-lede">The link may be broken, or the page may have moved.</p>

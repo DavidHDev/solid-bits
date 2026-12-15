@@ -27,6 +27,7 @@ import { hasComponentPropsContext, useComponentPropsContext } from '@/components
 import { useAIExportActions } from '@/hooks/useAIExportActions';
 import { useDocsRoute } from '@/hooks/useDocsRoute';
 import { usePreviewFrame } from '@/hooks/usePreviewFrame';
+import useReducedMotion from '@/hooks/useReducedMotion';
 import { addToast } from '@/hooks/useToast';
 import type { CodeObject } from '@/types/code';
 import { buildPrompt, stripSourceHeader } from '@/utils/aiPrompt';
@@ -34,6 +35,7 @@ import { copyText } from '@/utils/aiExport';
 import { getComponentOverviewByPath } from '@/utils/catalog';
 import { injectPropsIntoUsage } from '@/utils/codeGeneration';
 import { isComponentSaved, toggleSavedComponent } from '@/utils/favorites';
+import { prefersReducedMotion } from '@/utils/motionPreference';
 import { toPascal } from '@/utils/utils';
 import AIMenuSections from './AIMenuSections';
 import ComponentPager from './ComponentPager';
@@ -42,10 +44,11 @@ import DocsMenu from './DocsMenu';
 import DocsMenuGroup from './DocsMenuGroup';
 import DocsMenuItem from './DocsMenuItem';
 import DocsTooltip from './DocsTooltip';
+import Keyed from './Keyed';
 import PreviewResizer from './PreviewResizer';
 import RelatedComponents from './RelatedComponents';
 import TabsFooter from './TabsFooter';
-import { demoModesFor, demoView } from './demoModes';
+import { demoModesFor, demoView, viewportIsNarrow } from './demoModes';
 import { TabsContext, useTabs, type DemoMode, type TabsContextValue } from './previewStage';
 import type { PropRow } from './PropTable';
 
@@ -121,7 +124,7 @@ export function TabsLayout(props: { className?: string; children: JSX.Element })
   const [previewWidth, setPreviewWidth] = createSignal<number | null>(null);
   const [resizing, setResizing] = createSignal(false);
   const [demoMode, setDemoModeSignal] = createSignal<DemoMode>(rememberedDemoMode);
-  const [demoNarrow, setDemoNarrow] = createSignal(false);
+  const [demoNarrow, setDemoNarrow] = createSignal(viewportIsNarrow());
   const [demoPresent, setDemoPresent] = createSignal(false);
   const [isSaved, setIsSaved] = createSignal(false);
 
@@ -129,7 +132,8 @@ export function TabsLayout(props: { className?: string; children: JSX.Element })
   const canResize = () => category() !== 'get-started' && isPreview();
   const isBackgrounds = () => category() === 'backgrounds';
   const hasStageControls = () => isBackgrounds() && canResize();
-  const frame = usePreviewFrame(previewPanel, canResize);
+  const reduced = useReducedMotion();
+  const frame = usePreviewFrame(previewPanel, canResize, reduced);
 
   const setDemoMode = (value: DemoMode) => {
     rememberedDemoMode = value;
@@ -221,10 +225,10 @@ export function TabsLayout(props: { className?: string; children: JSX.Element })
     if (!key) return;
     const { saved } = toggleSavedComponent(key);
     setIsSaved(saved);
-    const name = promptComponentName();
+    const name = overview()?.heading ?? promptComponentName();
     addToast({
-      severity: saved ? 'success' : 'error',
-      summary: saved ? `Added <${name} /> to favorites` : `Removed <${name} /> from favorites`,
+      severity: 'success',
+      summary: saved ? `Added ${name} to favorites` : `Removed ${name} from favorites`,
       life: 3000
     });
   };
@@ -513,7 +517,7 @@ export function TabsLayout(props: { className?: string; children: JSX.Element })
           <ComponentPager category={category()} subcategory={subcategory()} />
         </Show>
 
-        <TabsFooter />
+        <Keyed token={reduced()}>{() => <TabsFooter />}</Keyed>
       </div>
     </TabsContext>
   );
@@ -593,7 +597,7 @@ export function PreviewTab(props: { children: JSX.Element }) {
           />
         )}
       </Show>
-      {props.children}
+      <Keyed token={prefersReducedMotion()}>{() => props.children}</Keyed>
       <Show when={stage && stage.hasStageControls && stage.frame}>
         {frame => (
           <div

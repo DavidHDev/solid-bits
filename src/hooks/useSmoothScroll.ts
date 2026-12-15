@@ -1,9 +1,9 @@
 import { createEffect, type Accessor } from 'solid-js';
+import { prefersReducedMotion } from '@/utils/motionPreference';
 
 const TAU = 0.055;
 
 const attach = (scroller: HTMLElement) => {
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
   let target = scroller.scrollTop;
   let middle = target;
   let current = target;
@@ -71,9 +71,9 @@ export function useSmoothScroll(
   enabled: Accessor<boolean> = () => true
 ) {
   createEffect(
-    () => ({ el: scroller(), on: enabled() }),
-    ({ el, on }) => {
-      if (!el || !on) return undefined;
+    () => ({ el: scroller(), on: enabled(), reduced: prefersReducedMotion() }),
+    ({ el, on, reduced }) => {
+      if (!el || !on || reduced) return undefined;
       return attach(el);
     }
   );

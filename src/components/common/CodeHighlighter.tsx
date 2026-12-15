@@ -1,5 +1,7 @@
 import { Show, createEffect, createSignal } from 'solid-js';
 import { useLocation } from '@solidjs/router';
+import { ArrowDown01Icon } from '@hugeicons/core-free-icons';
+import HugeiconsIcon from '@/components/icons/HugeiconsIcon';
 import CodeCopyButton from './CodeCopyButton';
 import ShikiCode from './ShikiCode';
 
@@ -74,8 +76,14 @@ export default function CodeHighlighter(props: {
           />
         </Show>
         <Show when={shouldCollapse()}>
-          <button type="button" class="docs-expand-button" onClick={() => setExpanded(value => !value)}>
-            {expanded() ? 'Collapse Snippet' : 'Expand Snippet'}
+          <button
+            type="button"
+            class="docs-expand-button"
+            aria-expanded={expanded() ? 'true' : 'false'}
+            onClick={() => setExpanded(value => !value)}
+          >
+            {expanded() ? 'Collapse snippet' : 'Expand snippet'}
+            <HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={1.8} />
           </button>
         </Show>
       </div>

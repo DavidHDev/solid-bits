@@ -13,13 +13,14 @@ import {
 import type { Component } from 'solid-js';
 import { Dynamic } from '@solidjs/web';
 import { useColorModeValue } from '@/hooks/useTheme';
+import { prefersReducedMotion } from '@/utils/motionPreference';
 import { contentLoader } from '../Deferred';
 
 const MODULES = import.meta.glob('/src/content/Backgrounds/ShapeWaves/ShapeWaves.tsx');
 const SHAPE_WAVES = contentLoader(MODULES, '/src/content/Backgrounds/ShapeWaves/ShapeWaves.tsx');
 
 const FONT = 'Geist, "Geist Sans", system-ui, sans-serif';
-const WEIGHT = 500;
+const WEIGHT = 600;
 const WORD = 'Solid Bits';
 const SHOWN = 0.6;
 const CAP = 0.9;
@@ -72,11 +73,11 @@ export default function FooterWaves() {
   const [liveWaves, setLiveWaves] = createSignal<Component<any> | null>(null);
   const [failed, setFailed] = createSignal(false);
   const [cellSize, setCellSize] = createSignal(9);
-  const [capabilities, setCapabilities] = createSignal({ gpu: false, fine: false, reduced: true });
-  const color = useColorModeValue('#868a90', '#5c6066');
-  const hoverColor = useColorModeValue('#0977ae', '#a8dffa');
-  const backgroundColor = useColorModeValue('#f5f6f7', '#11151b');
-  const eligible = createMemo(() => capabilities().gpu && !capabilities().reduced && !failed());
+  const [capabilities, setCapabilities] = createSignal({ gpu: false, fine: false });
+  const color = useColorModeValue('#86888a', '#5c6067');
+  const hoverColor = useColorModeValue('#222427', '#e3e6ec');
+  const backgroundColor = useColorModeValue('#f4f5f7', '#12161c');
+  const eligible = createMemo(() => capabilities().gpu && capabilities().fine && !prefersReducedMotion() && !failed());
 
   const box = createMemo(() => {
     const value = layout();
@@ -145,30 +146,26 @@ export default function FooterWaves() {
     };
     const resize = new ResizeObserver(update);
     resize.observe(el);
-    document.fonts.ready.then(update);
+    if (document.fonts.status === 'loading') document.fonts.ready.then(update);
     cleanups.push(() => {
       cancelled = true;
       resize.disconnect();
     });
 
     const pointer = window.matchMedia('(hover: hover) and (pointer: fine)');
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const updateCaps = () => {
       setCapabilities({
         gpu: Boolean(window.isSecureContext && (navigator as Navigator & { gpu?: unknown }).gpu),
-        fine: pointer.matches,
-        reduced: motion.matches
+        fine: pointer.matches
       });
     };
     const updateVisibility = () => setPageVisible(!document.hidden);
     updateCaps();
     updateVisibility();
     pointer.addEventListener('change', updateCaps);
-    motion.addEventListener('change', updateCaps);
     document.addEventListener('visibilitychange', updateVisibility);
     cleanups.push(() => {
       pointer.removeEventListener('change', updateCaps);
-      motion.removeEventListener('change', updateCaps);
       document.removeEventListener('visibilitychange', updateVisibility);
     });
 
@@ -250,7 +247,7 @@ export default function FooterWaves() {
           <rect width="100%" height="100%" fill={`url(#${id}-shapes)`} mask={`url(#${id}-mask)`} />
         </g>
       </svg>
-      <Show when={eligible() && visible() && layout() ? liveWaves() : null}>
+      <Show when={eligible() && layout() ? liveWaves() : null}>
         {LiveWaves => (
           <div class="ln-footer-art-live" style={box()}>
             <Errored fallback={null}>
@@ -273,7 +270,7 @@ export default function FooterWaves() {
                 glow={0}
                 intro={false}
                 paused={!visible() || !pageVisible()}
-                interactive={visible() && pageVisible() && capabilities().fine && !capabilities().reduced}
+                interactive={visible() && pageVisible()}
                 onError={() => setFailed(true)}
               />
             </Errored>
